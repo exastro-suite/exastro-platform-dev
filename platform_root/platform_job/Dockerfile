@@ -17,16 +17,8 @@ ARG APP_PATH=/app
 
 # FROM    registry.access.redhat.com/ubi8/ubi-init as common_build
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
-
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
-
-ENV PYTHONPATH              $APP_PATH/
-ENV PYTHONIOENCODING        utf-8
-ENV DB_CONNECT_TIMEOUT      10
-ENV DB_CONNECT_RETRY_SLEEP_TIME    0.5
-ENV DB_CONNECT_RETRY_LIMIT  3
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
@@ -45,12 +37,28 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  groupadd $GROUPNAME \
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME
 
+ARG APP_PATH
+
 # Update the OS CA store (ca-certificates)
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf update -y ca-certificates
 RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
+
+#
+# Service specific build
+#
+FROM    common_build as service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+
+ENV PYTHONPATH              $APP_PATH/
+ENV PYTHONIOENCODING        utf-8
+ENV DB_CONNECT_TIMEOUT      10
+ENV DB_CONNECT_RETRY_SLEEP_TIME    0.5
+ENV DB_CONNECT_RETRY_LIMIT  3
 
 COPY ./platform_root/platform_job/pyproject.toml ./platform_root/platform_job/poetry.lock $APP_PATH/
 
@@ -198,7 +206,7 @@ ENV JOB_USER_EXPORT_IMPORT_CLEANUP_TIMEOUT_SECONDS=600
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 
 ARG USERNAME
 ARG GROUPNAME
@@ -247,7 +255,7 @@ CMD ["python3","./job_manager.py"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 
 ARG USERNAME
 ARG GROUPNAME
