@@ -17,7 +17,7 @@ from logging import Formatter, LogRecord, Filter
 import uuid
 
 from flask import has_request_context
-from flask_log_request_id import current_request_id
+from common_library.common.request_id import current_request_id
 
 import common_library.common.common as common
 

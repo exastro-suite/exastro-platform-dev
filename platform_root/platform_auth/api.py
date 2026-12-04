@@ -24,7 +24,7 @@ from datetime import datetime
 from dotenv import load_dotenv  # python-dotenv
 import logging
 from logging.config import dictConfig as dictLogConf
-from flask_log_request_id import RequestID
+from common_library.common.request_id import RequestID
 import inspect
 import traceback
 from pathlib import Path
