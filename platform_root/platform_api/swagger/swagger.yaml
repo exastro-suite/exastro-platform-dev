@@ -40,6 +40,8 @@ tags:
   description: リソース使用量に関する操作
 - name: WorkspaceService
   description: ワークスペースに関する操作
+- name: SyncWorkspaceService
+  description: ワークスペース間の同期に関する操作
 - name: UsersService
   description: ユーザーに関する操作
 - name: RoleService
@@ -1393,6 +1395,183 @@ paths:
               schema:
                 $ref: "#/components/schemas/runtimeError"
       x-openapi-router-controller: controllers.ai_assistant_service_controller
+  /api/{organization_id}/platform/sync/workspace:
+    get:
+      tags:
+      - SyncWorkspaceService
+      summary: "List returns list of syncs between workspaces (newest first). If query\
+        \ parameters are specified, only those that match all the conditions are returned"
+      operationId: sync_workspace_list
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: sync_id
+        in: query
+        description: Sync workspace id (exact match)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: "Status (exact match) 1: waiting for execution / 2: exporting\
+          \ / 3: export completed / 4: export failed / 5: importing / 6: import completed\
+          \ / 7: import failed"
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: from_workspace_id
+        in: query
+        description: Sync source workspace id (exact match)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: to_workspace_id
+        in: query
+        description: Sync destination workspace id (exact match)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: execution_user
+        in: query
+        description: The user who registered the sync (exact match)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: workspace_id
+        in: query
+        description: Workspace id (matches the sync source or the sync destination)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: execution_no
+        in: query
+        description: Execution number (matches the execution number of the export
+          or the import)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: register_timestamp_from
+        in: query
+        description: "Register date and time range (from, inclusive). ISO 8601 format"
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+          example: 2025-01-01T00:00:00Z
+      - name: register_timestamp_to
+        in: query
+        description: "Register date and time range (to, inclusive). ISO 8601 format"
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+          example: 2025-01-31T23:59:59Z
+      responses:
+        "200":
+          description: A successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_200_22"
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/runtimeError"
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
+    post:
+      tags:
+      - SyncWorkspaceService
+      summary: Sync registers a sync of menu data between workspaces in the same organization
+      operationId: sync_workspace_create
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: syncWorkspaceRequest is a definition of the request to sync menu
+                data between workspaces.
+        required: true
+      responses:
+        "202":
+          description: Accepted. The sync has been registered and will be executed
+            asynchronously.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_202"
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/runtimeError"
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
+  /api/{organization_id}/platform/sync/workspace/journal/{sync_id}:
+    get:
+      tags:
+      - SyncWorkspaceService
+      summary: Journal returns journal (change history) of a sync between workspaces
+        (newest first). An empty list is returned if there is no journal
+      operationId: sync_workspace_journal
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: sync_id
+        in: path
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: A successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_200_23"
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/runtimeError"
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
   /api/{organization_id}/platform/workspaces:
     get:
       tags:
@@ -1421,7 +1600,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_22"
+                $ref: "#/components/schemas/inline_response_200_24"
         default:
           description: An unexpected error response.
           content:
@@ -1489,7 +1668,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_23"
+                $ref: "#/components/schemas/inline_response_200_25"
         default:
           description: An unexpected error response.
           content:
@@ -1598,7 +1777,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_24"
+                $ref: "#/components/schemas/inline_response_200_26"
         default:
           description: An unexpected error response.
           content:
@@ -1657,7 +1836,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_25"
+                $ref: "#/components/schemas/inline_response_200_27"
               examples:
                 mail settings:
                   $ref: "#/components/examples/settingsDestinationSubDestinationInformationsExampleMail"
@@ -1845,7 +2024,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_26"
+                $ref: "#/components/schemas/inline_response_200_28"
               examples:
                 mail settings:
                   $ref: "#/components/examples/settingsDestinationOneGetExampleMail"
@@ -2149,7 +2328,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_22"
+                $ref: "#/components/schemas/inline_response_200_24"
         default:
           description: An unexpected error response.
           content:
@@ -2202,7 +2381,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_27"
+                $ref: "#/components/schemas/inline_response_200_29"
         default:
           description: An unexpected error response.
           content:
@@ -2304,7 +2483,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_28"
+                $ref: "#/components/schemas/inline_response_200_30"
         default:
           description: An unexpected error response.
           content:
@@ -2346,7 +2525,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_29"
+                $ref: "#/components/schemas/inline_response_200_31"
         default:
           description: An unexpected error response.
           content:
@@ -2437,7 +2616,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_30"
+                $ref: "#/components/schemas/inline_response_200_32"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -2492,7 +2671,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_31"
+                $ref: "#/components/schemas/inline_response_200_33"
         "400":
           description: |-
             バリデーションエラー
@@ -2567,7 +2746,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_32"
+                $ref: "#/components/schemas/inline_response_200_34"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -2639,7 +2818,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_33"
+                $ref: "#/components/schemas/inline_response_200_35"
         "400":
           description: |-
             バリデーションエラー
@@ -2720,7 +2899,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_34"
+                $ref: "#/components/schemas/inline_response_200_36"
         "400":
           description: |-
             バリデーションエラー
@@ -2828,7 +3007,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_35"
+                $ref: "#/components/schemas/inline_response_200_37"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -2898,7 +3077,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_35"
+                $ref: "#/components/schemas/inline_response_200_37"
         "400":
           description: |-
             バリデーションエラー
@@ -2978,7 +3157,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_36"
+                $ref: "#/components/schemas/inline_response_200_38"
         "400":
           description: |-
             バリデーションエラー
@@ -3052,7 +3231,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_37"
+                $ref: "#/components/schemas/inline_response_200_39"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -3169,7 +3348,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_38"
+                $ref: "#/components/schemas/inline_response_200_40"
         "400":
           description: |-
             prompt_profile未指定・不正な値
@@ -3234,7 +3413,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_39"
+                $ref: "#/components/schemas/inline_response_200_41"
         "400":
           description: |-
             バリデーションエラー、またはこのユーザー・このWorkspaceの学習事項登録件数が上限(AI_ASSISTANT_LESSONS_MAX_COUNT環境変数、既定200件)に達している
@@ -3299,7 +3478,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_40"
+                $ref: "#/components/schemas/inline_response_200_42"
         "400":
           description: |-
             バリデーションエラー
@@ -3366,7 +3545,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_39"
+                $ref: "#/components/schemas/inline_response_200_41"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -3432,7 +3611,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_41"
+                $ref: "#/components/schemas/inline_response_200_43"
         "403":
           description: |-
             AIアシスタント機能が有効になっていない
@@ -3504,7 +3683,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_39"
+                $ref: "#/components/schemas/inline_response_200_41"
         "400":
           description: |-
             バリデーションエラー
@@ -3587,7 +3766,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_42"
+                $ref: "#/components/schemas/inline_response_200_44"
         default:
           description: An unexpected error response.
           content:
@@ -3656,7 +3835,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_43"
+                $ref: "#/components/schemas/inline_response_200_45"
         default:
           description: An unexpected error response.
           content:
@@ -3772,7 +3951,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_44"
+                $ref: "#/components/schemas/inline_response_200_46"
         default:
           description: An unexpected error response.
           content:
@@ -3951,7 +4130,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_45"
+                $ref: "#/components/schemas/inline_response_200_47"
         default:
           description: An unexpected error response.
           content:
@@ -4163,7 +4342,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_46"
+                $ref: "#/components/schemas/inline_response_200_48"
         default:
           description: An unexpected error response.
           content:
@@ -4198,7 +4377,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_47"
+                $ref: "#/components/schemas/inline_response_200_49"
         default:
           description: An unexpected error response.
           content:
@@ -4275,7 +4454,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_48"
+                $ref: "#/components/schemas/inline_response_200_50"
         default:
           description: An unexpected error response.
           content:
@@ -4303,7 +4482,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_49"
+                $ref: "#/components/schemas/inline_response_200_51"
         default:
           description: An unexpected error response.
           content:
@@ -4338,7 +4517,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_50"
+                $ref: "#/components/schemas/inline_response_200_52"
         default:
           description: An unexpected error response.
           content:
@@ -4402,7 +4581,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_51"
+                $ref: "#/components/schemas/inline_response_200_53"
         default:
           description: An unexpected error response.
           content:
@@ -4455,7 +4634,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_51"
+                $ref: "#/components/schemas/inline_response_200_53"
         default:
           description: An unexpected error response.
           content:
@@ -4483,7 +4662,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_52"
+                $ref: "#/components/schemas/inline_response_200_54"
               example:
                 value:
                   result: 200
@@ -4612,7 +4791,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_53"
+                $ref: "#/components/schemas/inline_response_200_55"
         default:
           description: An unexpected error response.
           content:
@@ -4645,7 +4824,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_54"
+                $ref: "#/components/schemas/inline_response_200_56"
         default:
           description: An unexpected error response.
           content:
@@ -4723,7 +4902,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_55"
+                $ref: "#/components/schemas/inline_response_200_57"
         default:
           description: An unexpected error response.
           content:
@@ -4806,7 +4985,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_56"
+                $ref: "#/components/schemas/inline_response_200_58"
         default:
           description: An unexpected error response.
           content:
@@ -4939,7 +5118,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_57"
+                $ref: "#/components/schemas/inline_response_200_59"
         default:
           description: An unexpected error response.
           content:
@@ -4987,7 +5166,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_58"
+                $ref: "#/components/schemas/inline_response_200_60"
         default:
           description: An unexpected error response.
           content:
@@ -5280,7 +5459,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_59"
+                $ref: "#/components/schemas/inline_response_200_61"
         default:
           description: An unexpected error response.
           content:
@@ -5335,7 +5514,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_60"
+                $ref: "#/components/schemas/inline_response_200_62"
         default:
           description: An unexpected error response.
           content:
@@ -5453,7 +5632,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_61"
+                $ref: "#/components/schemas/inline_response_200_63"
         default:
           description: An unexpected error response.
           content:
@@ -5509,7 +5688,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_42"
+                $ref: "#/components/schemas/inline_response_200_44"
         default:
           description: An unexpected error response.
           content:
@@ -5565,7 +5744,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_62"
+                $ref: "#/components/schemas/inline_response_200_64"
         default:
           description: An unexpected error response.
           content:
@@ -5586,7 +5765,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_51"
+                $ref: "#/components/schemas/inline_response_200_53"
         default:
           description: An unexpected error response.
           content:
@@ -5643,7 +5822,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_25"
+                $ref: "#/components/schemas/inline_response_200_27"
               examples:
                 mail settings:
                   $ref: "#/components/examples/settingsDestinationSubDestinationInformationsExampleMail"
@@ -5694,7 +5873,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_26"
+                $ref: "#/components/schemas/inline_response_200_28"
               examples:
                 mail settings:
                   $ref: "#/components/examples/settingsDestinationOneGetExampleMail"
@@ -5820,7 +5999,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_22"
+                $ref: "#/components/schemas/inline_response_200_24"
         default:
           description: An unexpected error response.
           content:
@@ -5873,7 +6052,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_27"
+                $ref: "#/components/schemas/inline_response_200_29"
         default:
           description: An unexpected error response.
           content:
@@ -5975,7 +6154,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_63"
+                $ref: "#/components/schemas/inline_response_200_65"
         default:
           description: An unexpected error response.
           content:
@@ -6017,7 +6196,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_64"
+                $ref: "#/components/schemas/inline_response_200_66"
         default:
           description: An unexpected error response.
           content:
@@ -6092,7 +6271,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_55"
+                $ref: "#/components/schemas/inline_response_200_57"
         default:
           description: An unexpected error response.
           content:
@@ -6175,7 +6354,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_57"
+                $ref: "#/components/schemas/inline_response_200_59"
         default:
           description: An unexpected error response.
           content:
@@ -6223,7 +6402,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_58"
+                $ref: "#/components/schemas/inline_response_200_60"
         default:
           description: An unexpected error response.
           content:
@@ -7798,6 +7977,72 @@ components:
             最終更新日時
             Last updated at
           example: 2026-09-15T02:00:00.000Z
+    syncWorkspace:
+      title: syncWorkspace is a definition of the history of sync between workspaces.
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: Sync workspace id
+        status:
+          type: string
+          description: "Status (1: waiting for execution / 2: exporting / 3: export\
+            \ completed / 4: export failed / 5: importing / 6: import completed /\
+            \ 7: import failed)"
+          example: "1"
+        from_workspace_id:
+          type: string
+          description: Sync source workspace id
+        to_workspace_id:
+          type: string
+          description: Sync destination workspace id
+        mode:
+          type: string
+          description: "1: environment migration / 2: specified time"
+        specified_timestamp:
+          type: string
+          description: Specified time (when mode is 2)
+          nullable: true
+          example: 2025/01/01 00:00
+        abolished_type:
+          type: string
+          description: "1: include abolished / 2: exclude abolished"
+        journal_type:
+          type: string
+          description: "1: with history / 2: without history"
+        file_name:
+          type: string
+          description: Exported file name (kym)
+          nullable: true
+        export_execution_no:
+          type: string
+          description: Execution number of the export
+          nullable: true
+        import_execution_no:
+          type: string
+          description: Execution number of the import
+          nullable: true
+        execution_user:
+          type: string
+          description: The user who registered the sync
+        note:
+          type: string
+          description: Note (e.g. the reason of a failure)
+          nullable: true
+        register_timestamp:
+          type: string
+          description: Register date and time
+        last_update_timestamp:
+          type: string
+          description: Last update date and time
+        last_update_user:
+          type: string
+          description: Last update user
+        menu:
+          type: array
+          description: Menus to sync
+          items:
+            type: string
     inline_response_200:
       allOf:
       - $ref: "#/components/schemas/responseOk"
@@ -8098,8 +8343,94 @@ components:
     inline_response_200_22:
       allOf:
       - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/workspaceList"
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              $ref: "#/components/schemas/syncWorkspace"
+    syncWorkspaceRequest is a definition of the request to sync menu data between workspaces.:
+      title: syncWorkspaceRequest is a definition of the request to sync menu data
+        between workspaces.
+      required:
+      - abolished_type
+      - from_workspace_id
+      - journal_type
+      - menu
+      - mode
+      - to_workspace_id
+      type: object
+      properties:
+        from_workspace_id:
+          type: string
+          description: Sync source workspace id
+          example: from_workspace
+        to_workspace_id:
+          type: string
+          description: Sync destination workspace id
+          example: to_workspace
+        mode:
+          type: string
+          description: "1: environment migration / 2: specified time"
+          example: "1"
+        abolished_type:
+          type: string
+          description: "1: include abolished / 2: exclude abolished"
+          example: "1"
+        journal_type:
+          type: string
+          description: "1: with history (default) / 2: without history"
+          example: "1"
+        specified_timestamp:
+          type: string
+          description: Required when mode is 2
+          example: 2025/01/01 00:00
+        menu:
+          type: array
+          description: Menus to sync (same as the menu export API)
+          example:
+          - system_settings
+          - menu_group_list
+          - menu_list
+          - <menu_name_rest 1>
+          - <menu_name_rest 2>
+          items:
+            type: string
+    inline_response_202:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - type: object
+        properties:
+          data:
+            $ref: "#/components/schemas/inline_response_202_data"
     inline_response_200_23:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              title: syncWorkspaceJournal is a definition of the journal (change history)
+                of the sync between workspaces.
+              allOf:
+              - $ref: "#/components/schemas/syncWorkspace"
+              - type: object
+                properties:
+                  journal_seq_no:
+                    type: string
+                    description: Journal sequence number
+                  journal_reg_datetime:
+                    type: string
+                    description: Journal register date and time
+                  journal_action_class:
+                    type: string
+                    description: Journal action class (INSERT / UPDATE ...)
+    inline_response_200_24:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - $ref: "#/components/schemas/workspaceList"
+    inline_response_200_25:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: workspaceDetail is Workspace resources.
@@ -8109,20 +8440,20 @@ components:
             allOf:
             - $ref: "#/components/schemas/workspace"
             - $ref: "#/components/schemas/responseStat"
-    inline_response_200_24:
+    inline_response_200_26:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/memberList"
-    inline_response_200_25:
+    inline_response_200_27:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/settingsDestinationList"
-    inline_response_200_26:
+    inline_response_200_28:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/settingsDestinationOne"
       - $ref: "#/components/schemas/responseStat"
-    inline_response_200_27:
+    inline_response_200_29:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
@@ -8132,7 +8463,7 @@ components:
             description: List of notification IDs
             items:
               type: string
-    inline_response_200_28:
+    inline_response_200_30:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Notification job list result.
@@ -8151,7 +8482,7 @@ components:
           page_size:
             type: integer
             description: Records per page
-    inline_response_200_29:
+    inline_response_200_31:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Notification job single result.
@@ -8159,13 +8490,13 @@ components:
         properties:
           data:
             $ref: "#/components/schemas/Notification job data."
-    inline_response_200_30:
+    inline_response_200_32:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_30_data"
+            $ref: "#/components/schemas/inline_response_200_32_data"
     workspace_id_conversations_body:
       required:
       - ai_service_id
@@ -8223,20 +8554,20 @@ components:
               - location
           items:
             type: object
-    inline_response_200_31:
+    inline_response_200_33:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_31_data"
-    inline_response_200_32:
+            $ref: "#/components/schemas/inline_response_200_33_data"
+    inline_response_200_34:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_32_data"
+            $ref: "#/components/schemas/inline_response_200_34_data"
     conversations_conversation_id_body:
       type: object
       properties:
@@ -8256,13 +8587,13 @@ components:
           - active
           - closed
           - archived
-    inline_response_200_33:
+    inline_response_200_35:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_33_data"
+            $ref: "#/components/schemas/inline_response_200_35_data"
     conversation_id_completions_body:
       type: object
       properties:
@@ -8293,20 +8624,20 @@ components:
             ITA画面ID(指定時はメニュー固有のシステムプロンプトを追加)
             ITA screen ID (when specified, a menu-specific system prompt is appended)
           example: menu_001
-    inline_response_200_34:
+    inline_response_200_36:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_34_data"
-    inline_response_200_35:
+            $ref: "#/components/schemas/inline_response_200_36_data"
+    inline_response_200_37:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_35_data"
+            $ref: "#/components/schemas/inline_response_200_37_data"
     apiorganization_idplatformworkspacesworkspace_idconversationsconversation_idmessages_messages:
       required:
       - contents
@@ -8390,20 +8721,6 @@ components:
             _model: global.anthropic.claude-opus-5
           items:
             $ref: "#/components/schemas/apiorganization_idplatformworkspacesworkspace_idconversationsconversation_idmessages_contents"
-    inline_response_200_36:
-      allOf:
-      - $ref: "#/components/schemas/responseOk"
-      - type: object
-        properties:
-          data:
-            $ref: "#/components/schemas/inline_response_200_36_data"
-    inline_response_200_37:
-      allOf:
-      - $ref: "#/components/schemas/responseOk"
-      - type: object
-        properties:
-          data:
-            $ref: "#/components/schemas/inline_response_200_37_data"
     inline_response_200_38:
       allOf:
       - $ref: "#/components/schemas/responseOk"
@@ -8411,6 +8728,20 @@ components:
         properties:
           data:
             $ref: "#/components/schemas/inline_response_200_38_data"
+    inline_response_200_39:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - type: object
+        properties:
+          data:
+            $ref: "#/components/schemas/inline_response_200_39_data"
+    inline_response_200_40:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - type: object
+        properties:
+          data:
+            $ref: "#/components/schemas/inline_response_200_40_data"
     workspace_id_lessons_body:
       required:
       - lesson
@@ -8464,7 +8795,7 @@ components:
             Originating conversation ID (optional)
           nullable: true
           example: conv-001
-    inline_response_200_39:
+    inline_response_200_41:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
@@ -8505,20 +8836,20 @@ components:
             enabled: false
           items:
             $ref: "#/components/schemas/apiorganization_idplatformworkspacesworkspace_idlessons_lessons"
-    inline_response_200_40:
+    inline_response_200_42:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_40_data"
-    inline_response_200_41:
+            $ref: "#/components/schemas/inline_response_200_42_data"
+    inline_response_200_43:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_41_data"
+            $ref: "#/components/schemas/inline_response_200_43_data"
     lessons_lesson_id_body:
       type: object
       properties:
@@ -8559,18 +8890,18 @@ components:
             変更後の有効/無効フラグ(省略時は変更しない)
             New enabled flag (unchanged if omitted)
           example: false
-    inline_response_200_42:
+    inline_response_200_44:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/userList"
-    inline_response_200_43:
+    inline_response_200_45:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
             $ref: "#/components/schemas/user"
-    inline_response_200_44:
+    inline_response_200_46:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/roleDetailList"
@@ -8580,7 +8911,7 @@ components:
     roles_role_name_body:
       oneOf:
       - $ref: "#/components/schemas/roleDetailWorkspacePut"
-    inline_response_200_45:
+    inline_response_200_47:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: roleList is list of Role resources.
@@ -8590,11 +8921,11 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/roleUser"
-    inline_response_200_46:
+    inline_response_200_48:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/jobsUserBulkStatusList"
-    inline_response_200_47:
+    inline_response_200_49:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Jobs user bulk processing result.
@@ -8602,7 +8933,7 @@ components:
         properties:
           data:
             $ref: "#/components/schemas/jobsUserBulkStatus"
-    inline_response_200_48:
+    inline_response_200_50:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
@@ -8611,11 +8942,11 @@ components:
             type: object
             example:
               job_id: XXXXXXXXXXXXXXXXXXXXXXXXXX
-    inline_response_200_49:
+    inline_response_200_51:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/jobsUserExportStatusList"
-    inline_response_200_50:
+    inline_response_200_52:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Jobs user export processing result.
@@ -8623,7 +8954,7 @@ components:
         properties:
           data:
             $ref: "#/components/schemas/jobsUserExportStatus"
-    inline_response_200_51:
+    inline_response_200_53:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/maintenanceModeSettings"
@@ -8636,15 +8967,15 @@ components:
         data_update_stop:
           type: string
           example: "1"
-    inline_response_200_52:
+    inline_response_200_54:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/settingsMailserverList"
-    inline_response_200_53:
+    inline_response_200_55:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - $ref: "#/components/schemas/AuditLogDownloadList"
-    inline_response_200_54:
+    inline_response_200_56:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
@@ -8653,48 +8984,48 @@ components:
             type: object
             example:
               download_id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-    inline_response_200_55:
-      allOf:
-      - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/serviceAccountUserList"
-    inline_response_200_56:
-      allOf:
-      - $ref: "#/components/schemas/responseOk"
-      - type: object
-        properties:
-          data:
-            $ref: "#/components/schemas/serviceAccountUser"
     inline_response_200_57:
       allOf:
       - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/serviceAccountUserTokenList"
+      - $ref: "#/components/schemas/serviceAccountUserList"
     inline_response_200_58:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/inline_response_200_58_data"
+            $ref: "#/components/schemas/serviceAccountUser"
     inline_response_200_59:
       allOf:
       - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/limitsList"
+      - $ref: "#/components/schemas/serviceAccountUserTokenList"
     inline_response_200_60:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - type: object
         properties:
           data:
-            $ref: "#/components/schemas/planItem"
+            $ref: "#/components/schemas/inline_response_200_60_data"
     inline_response_200_61:
       allOf:
       - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/roleList"
+      - $ref: "#/components/schemas/limitsList"
     inline_response_200_62:
       allOf:
       - $ref: "#/components/schemas/responseOk"
-      - $ref: "#/components/schemas/userWorkspaceList"
+      - type: object
+        properties:
+          data:
+            $ref: "#/components/schemas/planItem"
     inline_response_200_63:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - $ref: "#/components/schemas/roleList"
+    inline_response_200_64:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - $ref: "#/components/schemas/userWorkspaceList"
+    inline_response_200_65:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Notification job list result (Internal).
@@ -8713,7 +9044,7 @@ components:
           page_size:
             type: integer
             description: Records per page
-    inline_response_200_64:
+    inline_response_200_66:
       allOf:
       - $ref: "#/components/schemas/responseOk"
       - title: Notification job single result (Internal).
@@ -9144,6 +9475,15 @@ components:
             $ref: "#/components/schemas/aiServiceInfo"
         count:
           type: integer
+    inline_response_202_data:
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: Sync workspace id
+        status:
+          type: string
+          description: "Status (1: waiting for execution)"
     Notification job data.:
       title: Notification job data.
       type: object
@@ -9220,7 +9560,7 @@ components:
         last_update_user:
           type: string
           description: Last update user ID
-    inline_response_200_30_data:
+    inline_response_200_32_data:
       type: object
       properties:
         conversations:
@@ -9237,7 +9577,7 @@ components:
           description: |-
             絞り込み条件(prompt_profile・status)に合致する総件数(limit/offset適用前)
             Total number of items matching the filter conditions (prompt_profile, status), before applying limit/offset
-    inline_response_200_31_data:
+    inline_response_200_33_data:
       type: object
       properties:
         conversation_id:
@@ -9268,14 +9608,14 @@ components:
           type: string
         status:
           type: string
-    inline_response_200_32_data:
+    inline_response_200_34_data:
       type: object
       properties:
         conversation_id:
           type: string
         message:
           type: string
-    inline_response_200_33_data:
+    inline_response_200_35_data:
       type: object
       properties:
         conversation_id:
@@ -9284,7 +9624,7 @@ components:
           type: string
         status:
           type: string
-    inline_response_200_34_data_usage:
+    inline_response_200_36_data_usage:
       type: object
       properties:
         input_tokens:
@@ -9306,7 +9646,7 @@ components:
           description: |-
             Prompt Cachingから読み取られたトークン数(キャッシュヒットしなかった場合は0)
             Tokens read from the prompt cache (0 when there was no cache hit)
-    inline_response_200_34_data:
+    inline_response_200_36_data:
       type: object
       properties:
         conversation_id:
@@ -9363,8 +9703,8 @@ components:
             AIサービスのAPIが返したHTTPステータスコード(通常200)。リトライ判断等に利用できる。
             The HTTP status code returned by the AI service's API (normally 200). Can be used for retry decisions, etc.
         usage:
-          $ref: "#/components/schemas/inline_response_200_34_data_usage"
-    inline_response_200_35_data:
+          $ref: "#/components/schemas/inline_response_200_36_data_usage"
+    inline_response_200_37_data:
       type: object
       properties:
         messages:
@@ -9375,7 +9715,7 @@ components:
           type: integer
         conversation_id:
           type: string
-    inline_response_200_36_data:
+    inline_response_200_38_data:
       type: object
       properties:
         message_id:
@@ -9412,7 +9752,7 @@ components:
             最終更新日時
             Last updated timestamp
           format: date-time
-    inline_response_200_37_data:
+    inline_response_200_39_data:
       type: object
       properties:
         conversation_id:
@@ -9422,7 +9762,7 @@ components:
           description: |-
             削除したメッセージレコード件数
             Number of deleted message records
-    inline_response_200_38_data:
+    inline_response_200_40_data:
       type: object
       properties:
         lessons:
@@ -9439,7 +9779,7 @@ components:
           description: |-
             絞り込み条件(enabled・category・prompt_profile)に合致する総件数(limit/offset適用前)
             Total number of items matching the filter conditions (enabled, category, prompt_profile), before applying limit/offset
-    inline_response_200_40_data:
+    inline_response_200_42_data:
       type: object
       properties:
         updated_count:
@@ -9447,14 +9787,14 @@ components:
           description: |-
             実際に更新された件数(lesson_idsの件数以下になることがある)
             Number of lessons actually updated (may be less than the number of lesson_ids provided)
-    inline_response_200_41_data:
+    inline_response_200_43_data:
       type: object
       properties:
         lesson_id:
           type: string
         message:
           type: string
-    inline_response_200_58_data:
+    inline_response_200_60_data:
       type: object
       properties:
         refresh_token:

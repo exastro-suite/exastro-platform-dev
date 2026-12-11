@@ -2496,6 +2496,70 @@ components:
             最終更新日時
             Last updated at
           example: '2026-09-15T02:00:00.000Z'
+    syncWorkspace:
+      title: syncWorkspace is a definition of the history of sync between workspaces.
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: Sync workspace id
+        status:
+          type: string
+          description: 'Status (1: waiting for execution / 2: exporting / 3: export completed / 4: export failed / 5: importing / 6: import completed / 7: import failed)'
+          example: '1'
+        from_workspace_id:
+          type: string
+          description: Sync source workspace id
+        to_workspace_id:
+          type: string
+          description: Sync destination workspace id
+        mode:
+          type: string
+          description: '1: environment migration / 2: specified time'
+        specified_timestamp:
+          type: string
+          nullable: true
+          description: Specified time (when mode is 2)
+          example: '2025/01/01 00:00'
+        abolished_type:
+          type: string
+          description: '1: include abolished / 2: exclude abolished'
+        journal_type:
+          type: string
+          description: '1: with history / 2: without history'
+        file_name:
+          type: string
+          nullable: true
+          description: Exported file name (kym)
+        export_execution_no:
+          type: string
+          nullable: true
+          description: Execution number of the export
+        import_execution_no:
+          type: string
+          nullable: true
+          description: Execution number of the import
+        execution_user:
+          type: string
+          description: The user who registered the sync
+        note:
+          type: string
+          nullable: true
+          description: Note (e.g. the reason of a failure)
+        register_timestamp:
+          type: string
+          description: Register date and time
+        last_update_timestamp:
+          type: string
+          description: Last update date and time
+        last_update_user:
+          type: string
+          description: Last update user
+        menu:
+          type: array
+          description: Menus to sync
+          items:
+            type: string
   securitySchemes:
     BearerAuth:
       description: Credentials or access token for API

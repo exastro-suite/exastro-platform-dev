@@ -37,6 +37,8 @@ tags:
     description: リソース使用量に関する操作
   - name: WorkspaceService
     description: ワークスペースに関する操作
+  - name: SyncWorkspaceService
+    description: ワークスペース間の同期に関する操作
   - name: UsersService
     description: ユーザーに関する操作
   - name: RoleService
@@ -306,6 +308,233 @@ paths:
               schema:
                 $ref: '#/components/schemas/runtimeError'
       x-openapi-router-controller: controllers.maintenance_mode_setting_controller
+  '/api/{organization_id}/platform/sync/workspace':
+    get:
+      tags:
+        - SyncWorkspaceService
+      summary: 'List returns list of syncs between workspaces (newest first). If query parameters are specified, only those that match all the conditions are returned'
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
+      operationId: sync_workspace_list
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sync_id
+          in: query
+          description: Sync workspace id (exact match)
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: 'Status (exact match) 1: waiting for execution / 2: exporting / 3: export completed / 4: export failed / 5: importing / 6: import completed / 7: import failed'
+          required: false
+          schema:
+            type: string
+        - name: from_workspace_id
+          in: query
+          description: Sync source workspace id (exact match)
+          required: false
+          schema:
+            type: string
+        - name: to_workspace_id
+          in: query
+          description: Sync destination workspace id (exact match)
+          required: false
+          schema:
+            type: string
+        - name: execution_user
+          in: query
+          description: The user who registered the sync (exact match)
+          required: false
+          schema:
+            type: string
+        - name: workspace_id
+          in: query
+          description: Workspace id (matches the sync source or the sync destination)
+          required: false
+          schema:
+            type: string
+        - name: execution_no
+          in: query
+          description: Execution number (matches the execution number of the export or the import)
+          required: false
+          schema:
+            type: string
+        - name: register_timestamp_from
+          in: query
+          description: 'Register date and time range (from, inclusive). ISO 8601 format'
+          required: false
+          schema:
+            type: string
+            example: '2025-01-01T00:00:00Z'
+        - name: register_timestamp_to
+          in: query
+          description: 'Register date and time range (to, inclusive). ISO 8601 format'
+          required: false
+          schema:
+            type: string
+            example: '2025-01-31T23:59:59Z'
+      responses:
+        '200':
+          description: A successful response.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/responseOk'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/syncWorkspace'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/runtimeError'
+    post:
+      tags:
+        - SyncWorkspaceService
+      summary: Sync registers a sync of menu data between workspaces in the same organization
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
+      operationId: sync_workspace_create
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: syncWorkspaceRequest is a definition of the request to sync menu data between workspaces.
+              type: object
+              required:
+                - from_workspace_id
+                - to_workspace_id
+                - mode
+                - abolished_type
+                - journal_type
+                - menu
+              properties:
+                from_workspace_id:
+                  type: string
+                  description: Sync source workspace id
+                  example: from_workspace
+                to_workspace_id:
+                  type: string
+                  description: Sync destination workspace id
+                  example: to_workspace
+                mode:
+                  type: string
+                  description: '1: environment migration / 2: specified time'
+                  example: '1'
+                abolished_type:
+                  type: string
+                  description: '1: include abolished / 2: exclude abolished'
+                  example: '1'
+                journal_type:
+                  type: string
+                  description: '1: with history (default) / 2: without history'
+                  example: '1'
+                specified_timestamp:
+                  type: string
+                  description: Required when mode is 2
+                  example: '2025/01/01 00:00'
+                menu:
+                  type: array
+                  description: Menus to sync (same as the menu export API)
+                  items:
+                    type: string
+                  example:
+                    - system_settings
+                    - menu_group_list
+                    - menu_list
+                    - <menu_name_rest 1>
+                    - <menu_name_rest 2>
+        required: true
+      responses:
+        '202':
+          description: Accepted. The sync has been registered and will be executed asynchronously.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/responseOk'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          sync_id:
+                            type: string
+                            description: Sync workspace id
+                          status:
+                            type: string
+                            description: 'Status (1: waiting for execution)'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/runtimeError'
+  '/api/{organization_id}/platform/sync/workspace/journal/{sync_id}':
+    get:
+      tags:
+        - SyncWorkspaceService
+      summary: Journal returns journal (change history) of a sync between workspaces (newest first). An empty list is returned if there is no journal
+      x-openapi-router-controller: controllers.sync_workspace_service_controller
+      operationId: sync_workspace_journal
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sync_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A successful response.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/responseOk'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          title: syncWorkspaceJournal is a definition of the journal (change history) of the sync between workspaces.
+                          allOf:
+                            - $ref: '#/components/schemas/syncWorkspace'
+                            - type: object
+                              properties:
+                                journal_seq_no:
+                                  type: string
+                                  description: Journal sequence number
+                                journal_reg_datetime:
+                                  type: string
+                                  description: Journal register date and time
+                                journal_action_class:
+                                  type: string
+                                  description: Journal action class (INSERT / UPDATE ...)
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/runtimeError'
   '/api/{organization_id}/platform/workspaces':
     get:
       tags:
@@ -6336,6 +6565,70 @@ components:
             最終更新日時
             Last updated at
           example: '2026-09-15T02:00:00.000Z'
+    syncWorkspace:
+      title: syncWorkspace is a definition of the history of sync between workspaces.
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: Sync workspace id
+        status:
+          type: string
+          description: 'Status (1: waiting for execution / 2: exporting / 3: export completed / 4: export failed / 5: importing / 6: import completed / 7: import failed)'
+          example: '1'
+        from_workspace_id:
+          type: string
+          description: Sync source workspace id
+        to_workspace_id:
+          type: string
+          description: Sync destination workspace id
+        mode:
+          type: string
+          description: '1: environment migration / 2: specified time'
+        specified_timestamp:
+          type: string
+          nullable: true
+          description: Specified time (when mode is 2)
+          example: '2025/01/01 00:00'
+        abolished_type:
+          type: string
+          description: '1: include abolished / 2: exclude abolished'
+        journal_type:
+          type: string
+          description: '1: with history / 2: without history'
+        file_name:
+          type: string
+          nullable: true
+          description: Exported file name (kym)
+        export_execution_no:
+          type: string
+          nullable: true
+          description: Execution number of the export
+        import_execution_no:
+          type: string
+          nullable: true
+          description: Execution number of the import
+        execution_user:
+          type: string
+          description: The user who registered the sync
+        note:
+          type: string
+          nullable: true
+          description: Note (e.g. the reason of a failure)
+        register_timestamp:
+          type: string
+          description: Register date and time
+        last_update_timestamp:
+          type: string
+          description: Last update date and time
+        last_update_user:
+          type: string
+          description: Last update user
+        menu:
+          type: array
+          description: Menus to sync
+          items:
+            type: string
   securitySchemes:
     BearerAuth:
       description: Credentials or access token for API

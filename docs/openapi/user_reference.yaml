@@ -54,6 +54,8 @@ tags:
   description: リソース使用量に関する操作
 - name: WorkspaceService
   description: ワークスペースに関する操作
+- name: SyncWorkspaceService
+  description: ワークスペース間の同期に関する操作
 - name: UsersService
   description: ユーザーに関する操作
 - name: RoleService
@@ -92,6 +94,11 @@ paths:
 
   "/api/{organization_id}/platform/maintenance-mode-setting":
       $ref: './paths/maintenance_mode_setting_organizations.yaml'
+
+  "/api/{organization_id}/platform/sync/workspace":
+      $ref: './paths/sync.workspace.yaml'
+  "/api/{organization_id}/platform/sync/workspace/journal/{sync_id}":
+      $ref: './paths/sync.workspace.journal.sync_id.yaml'
 
   "/api/{organization_id}/platform/workspaces":
       $ref: './paths/workspaces.yaml'

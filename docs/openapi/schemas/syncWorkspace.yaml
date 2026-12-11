@@ -1,0 +1,77 @@
+#   Copyright 2025 NEC Corporation
+#
+#   Licensed under the Apache License, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#   Unless required by applicable law or agreed to in writing, software
+#   distributed under the License is distributed on an "AS IS" BASIS,
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#   See the License for the specific language governing permissions and
+#   limitations under the License.
+
+title: syncWorkspace is a definition of the history of sync between workspaces.
+type: object
+properties:
+  sync_id:
+    type: string
+    description: Sync workspace id
+  status:
+    type: string
+    description: "Status (1: waiting for execution / 2: exporting / 3: export completed / 4: export failed / 5: importing / 6: import completed / 7: import failed)"
+    example: "1"
+  from_workspace_id:
+    type: string
+    description: Sync source workspace id
+  to_workspace_id:
+    type: string
+    description: Sync destination workspace id
+  mode:
+    type: string
+    description: "1: environment migration / 2: specified time"
+  specified_timestamp:
+    type: string
+    nullable: true
+    description: Specified time (when mode is 2)
+    example: 2025/01/01 00:00
+  abolished_type:
+    type: string
+    description: "1: include abolished / 2: exclude abolished"
+  journal_type:
+    type: string
+    description: "1: with history / 2: without history"
+  file_name:
+    type: string
+    nullable: true
+    description: Exported file name (kym)
+  export_execution_no:
+    type: string
+    nullable: true
+    description: Execution number of the export
+  import_execution_no:
+    type: string
+    nullable: true
+    description: Execution number of the import
+  execution_user:
+    type: string
+    description: The user who registered the sync
+  note:
+    type: string
+    nullable: true
+    description: Note (e.g. the reason of a failure)
+  register_timestamp:
+    type: string
+    description: Register date and time
+  last_update_timestamp:
+    type: string
+    description: Last update date and time
+  last_update_user:
+    type: string
+    description: Last update user
+  menu:
+    type: array
+    description: Menus to sync
+    items:
+      type: string

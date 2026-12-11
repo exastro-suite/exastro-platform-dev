@@ -137,6 +137,10 @@ AUTHORIZATION_MATRIX = [
     ("PUT", "/platform/workspaces/{workspace_id}", WS_UPDATE_ROLES, {}),
     ("DELETE", "/platform/workspaces/{workspace_id}", WS_UPDATE_ROLES, {}),
     ("GET", "/platform/workspaces/{workspace_id}/members", WS_REFERENCE_ROLES, {}),
+    # workspace sync - ワークスペース間同期 (権限はITA側でチェック)
+    ("GET", "/platform/sync/workspace", NO_RESTRICTION, {}),
+    ("POST", "/platform/sync/workspace", NO_RESTRICTION, {}),
+    ("GET", "/platform/sync/workspace/journal/{sync_id}", NO_RESTRICTION, {}),
 
     # notification destination - 通知先
     ("GET", "/platform/workspaces/{workspace_id}/settings/notifications", WS_REFERENCE_ROLES, {}),

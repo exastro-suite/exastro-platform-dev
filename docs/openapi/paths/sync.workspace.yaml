@@ -1,0 +1,145 @@
+#   Copyright 2027 NEC Corporation
+#
+#   Licensed under the Apache License, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#   Unless required by applicable law or agreed to in writing, software
+#   distributed under the License is distributed on an "AS IS" BASIS,
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#   See the License for the specific language governing permissions and
+#   limitations under the License.
+
+get:
+  tags:
+  - SyncWorkspaceService
+  summary: List returns list of syncs between workspaces (newest first). If query parameters are specified, only those that match all the conditions are returned
+  x-openapi-router-controller: controllers.sync_workspace_service_controller
+  operationId: sync_workspace_list
+  parameters:
+  - name: organization_id
+    in: path
+    required: true
+    schema:
+      type: string
+  - name: sync_id
+    in: query
+    description: "Sync workspace id (exact match)"
+    required: false
+    schema:
+      type: string
+  - name: status
+    in: query
+    description: "Status (exact match) 1: waiting for execution / 2: exporting / 3: export completed / 4: export failed / 5: importing / 6: import completed / 7: import failed"
+    required: false
+    schema:
+      type: string
+  - name: from_workspace_id
+    in: query
+    description: "Sync source workspace id (exact match)"
+    required: false
+    schema:
+      type: string
+  - name: to_workspace_id
+    in: query
+    description: "Sync destination workspace id (exact match)"
+    required: false
+    schema:
+      type: string
+  - name: execution_user
+    in: query
+    description: "The user who registered the sync (exact match)"
+    required: false
+    schema:
+      type: string
+  - name: workspace_id
+    in: query
+    description: "Workspace id (matches the sync source or the sync destination)"
+    required: false
+    schema:
+      type: string
+  - name: execution_no
+    in: query
+    description: "Execution number (matches the execution number of the export or the import)"
+    required: false
+    schema:
+      type: string
+  - name: register_timestamp_from
+    in: query
+    description: "Register date and time range (from, inclusive). ISO 8601 format"
+    required: false
+    schema:
+      type: string
+      example: 2025-01-01T00:00:00Z
+  - name: register_timestamp_to
+    in: query
+    description: "Register date and time range (to, inclusive). ISO 8601 format"
+    required: false
+    schema:
+      type: string
+      example: 2025-01-31T23:59:59Z
+  responses:
+    200:
+      description: A successful response.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../schemas/responseOk.yaml'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '../schemas/syncWorkspace.yaml'
+    default:
+      description: An unexpected error response.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/runtimeError.yaml'
+post:
+  tags:
+  - SyncWorkspaceService
+  summary: Sync registers a sync of menu data between workspaces in the same organization
+  x-openapi-router-controller: controllers.sync_workspace_service_controller
+  operationId: sync_workspace_create
+  parameters:
+  - name: organization_id
+    in: path
+    required: true
+    schema:
+      type: string
+  requestBody:
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/syncWorkspaceRequest.yaml'
+    required: true
+  responses:
+    202:
+      description: Accepted. The sync has been registered and will be executed asynchronously.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '../schemas/responseOk.yaml'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sync_id:
+                        type: string
+                        description: Sync workspace id
+                      status:
+                        type: string
+                        description: "Status (1: waiting for execution)"
+    default:
+      description: An unexpected error response.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/runtimeError.yaml'
