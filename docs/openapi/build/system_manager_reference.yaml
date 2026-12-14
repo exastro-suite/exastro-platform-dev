@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Exastro Platform API (System Management)
   description: Exastro Platform API for System Manager
-  version: 2.10.1
+  version: 2.11.0
 servers:
   - url: 'https://{host}'
     description: API endpoint
@@ -2560,6 +2560,52 @@ components:
           description: Menus to sync
           items:
             type: string
+    syncWorkspaceRequest:
+      title: syncWorkspaceRequest is a definition of the request to sync menu data between workspaces.
+      type: object
+      required:
+        - from_workspace_id
+        - to_workspace_id
+        - mode
+        - abolished_type
+        - journal_type
+        - menu
+      properties:
+        from_workspace_id:
+          type: string
+          description: Sync source workspace id
+          example: from_workspace
+        to_workspace_id:
+          type: string
+          description: Sync destination workspace id
+          example: to_workspace
+        mode:
+          type: string
+          description: '1: environment migration / 2: specified time'
+          example: '1'
+        abolished_type:
+          type: string
+          description: '1: include abolished / 2: exclude abolished'
+          example: '1'
+        journal_type:
+          type: string
+          description: '1: with history (default) / 2: without history'
+          example: '1'
+        specified_timestamp:
+          type: string
+          description: Required when mode is 2
+          example: '2025/01/01 00:00'
+        menu:
+          type: array
+          description: Menus to sync (same as the menu export API)
+          items:
+            type: string
+          example:
+            - system_settings
+            - menu_group_list
+            - menu_list
+            - <menu_name_rest 1>
+            - <menu_name_rest 2>
   securitySchemes:
     BearerAuth:
       description: Credentials or access token for API
