@@ -196,3 +196,7 @@ aiServiceInfo:
   $ref: "./aiServiceInfo.yaml"
 lessonInfo:
   $ref: "./lessonInfo.yaml"
+syncWorkspace:
+  $ref: "./syncWorkspace.yaml"
+syncWorkspaceRequest:
+  $ref: "./syncWorkspaceRequest.yaml"

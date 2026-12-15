@@ -16,6 +16,7 @@
 import os
 import json
 import requests
+from urllib.parse import quote
 
 # User Imports
 import globals  # 共通的なglobals Common globals
@@ -202,6 +203,116 @@ def ita_notification_destination(organization_id, workspace_id, menu, column, us
     api_url = __get_api_url_ita_admin()
     request_response = requests.get(
         "{}/api/{}/workspaces/{}/ita/menu/{}/info/notifications/destinations/{}/".format(api_url, organization_id, workspace_id, menu, column),
+        headers=header_para,
+        timeout=(12, 600)
+    )
+    globals.logger.debug(request_response.text)
+
+    return request_response
+
+
+def ita_sync_workspace_create(organization_id, body, user_id, encode_roles, language):
+    """IT Automation ワークスペース間の同期のキュー登録 Register IT Automation sync workspace
+    Args:
+        organization_id (str): organization id
+        body (dict): request body
+        user_id (str): user id
+        encode_roles (str): encode roles
+        language (str): language
+    Returns:
+        Response: HTTP Respose (success : .status_code=202)
+    """
+
+    globals.logger.info(
+        'Register ITA sync workspace. organization_id={}, from_workspace_id={}, to_workspace_id={}, user_id={}'.format(
+            organization_id, body.get("from_workspace_id"), body.get("to_workspace_id"), user_id)
+    )
+
+    header_para = {
+        "Content-Type": "application/json",
+        "organization_id": organization_id,
+        "User-Id": user_id,
+        "Roles": encode_roles,
+        "Language": language,
+    }
+
+    globals.logger.debug("Register IT Automation sync workspace post送信")
+    # 呼び出し先設定 call destination setting
+    api_url = __get_api_url_ita_admin()
+    request_response = requests.post(
+        "{}/api/organizations/{}/sync/workspace".format(api_url, organization_id),
+        headers=header_para,
+        data=json.dumps(body),
+        timeout=(12, 600)
+    )
+    globals.logger.debug(request_response.text)
+
+    return request_response
+
+
+def ita_sync_workspace_list(organization_id, search_params, user_id, encode_roles, language):
+    """IT Automation ワークスペース間の同期履歴の一覧取得 Get IT Automation sync workspace list
+    Args:
+        organization_id (str): organization id
+        search_params (dict): 検索条件(クエリパラメータ) search conditions (query parameters)
+        user_id (str): user id
+        encode_roles (str): encode roles
+        language (str): language
+    Returns:
+        Response: HTTP Respose (success : .status_code=200)
+    """
+
+    globals.logger.info('Get ITA sync workspace list. organization_id={}, user_id={}'.format(organization_id, user_id))
+
+    header_para = {
+        "organization_id": organization_id,
+        "User-Id": user_id,
+        "Roles": encode_roles,
+        "Language": language,
+    }
+
+    globals.logger.debug("Get IT Automation sync workspace list get送信")
+    # 呼び出し先設定 call destination setting
+    api_url = __get_api_url_ita_admin()
+    request_response = requests.get(
+        "{}/api/organizations/{}/sync/workspace".format(api_url, organization_id),
+        headers=header_para,
+        params=search_params,
+        timeout=(12, 600)
+    )
+    globals.logger.debug(request_response.text)
+
+    return request_response
+
+
+def ita_sync_workspace_journal(organization_id, sync_id, user_id, encode_roles, language):
+    """IT Automation ワークスペース間の同期履歴の変更履歴の取得(ID指定) Get IT Automation sync workspace journal
+    Args:
+        organization_id (str): organization id
+        sync_id (str): sync workspace id
+        user_id (str): user id
+        encode_roles (str): encode roles
+        language (str): language
+    Returns:
+        Response: HTTP Respose (success : .status_code=200)
+    """
+
+    globals.logger.info(
+        'Get ITA sync workspace journal. organization_id={}, sync_id={}, user_id={}'.format(organization_id, sync_id, user_id)
+    )
+
+    header_para = {
+        "organization_id": organization_id,
+        "User-Id": user_id,
+        "Roles": encode_roles,
+        "Language": language,
+    }
+
+    globals.logger.debug("Get IT Automation sync workspace journal get送信")
+    # 呼び出し先設定 call destination setting
+    api_url = __get_api_url_ita_admin()
+    request_response = requests.get(
+        "{}/api/organizations/{}/sync/workspace/journal/{}".format(api_url, organization_id, quote(sync_id, safe="")),
         headers=header_para,
         timeout=(12, 600)
     )

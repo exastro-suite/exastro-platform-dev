@@ -41,6 +41,28 @@ AUTH_PATTERN = [
         ]
     },
     {
+        "url": r"^/api/(?P<org_id>[^/][^/]*)/platform/sync/workspace/?$",
+        "auth": [
+            {
+                # sync between workspaces: register and history list (permission is checked by ITA)
+                # - ワークスペース間の同期のキュー登録と履歴一覧取得(権限はITA側でチェック)
+                "method": ["GET", "POST"],
+                "roles": ANY_USER
+            }
+        ]
+    },
+    {
+        "url": r"^/api/(?P<org_id>[^/][^/]*)/platform/sync/workspace/journal/(?P<sync_id>[^/][^/]*)/?$",
+        "auth": [
+            {
+                # journal of sync between workspaces (permission is checked by ITA)
+                # - ワークスペース間の同期の変更履歴(権限はITA側でチェック)
+                "method": ["GET"],
+                "roles": ANY_USER
+            }
+        ]
+    },
+    {
         "url": r"^/api/(?P<org_id>[^/][^/]*)/workspaces/(?P<ws_id>[^/][^/]*)($|/.*$)",
         "auth": [
             {

@@ -17,7 +17,51 @@ ARG APP_PATH=/app
 
 # FROM    registry.access.redhat.com/ubi8/ubi-init as common_build
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
+ARG USERNAME
+ARG GROUPNAME
 
+# 注意: ENVはこのRUNより前に置かないこと。
+#   ITA/platformでcommon_buildのRUNとその時点のENVを一致させ、層を共有するため。
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    dnf install -y \
+    gcc \
+    httpd \
+    httpd-devel \
+    langpacks-en \
+    wget \
+    unzip \
+    python3.11 \
+    python3.11-devel \
+    python3.11-mod_wsgi \
+    python3.11-pip \
+    --exclude=python3.11-setuptools \
+&&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.9 1000000 \
+&&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 100 \
+&&  alternatives --set python3 /usr/bin/python3.11 \
+&&  pip3.11 install poetry==1.8.4 \
+&&  poetry config virtualenvs.create false \
+&&  groupadd $GROUPNAME \
+&&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME \
+&&  setcap 'cap_net_bind_service=+ep' /usr/sbin/httpd \
+&&  chown $USERNAME:$GROUPNAME /var/log/httpd \
+&&  mkdir -p /var/run_$USERNAME/httpd/pid \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/pid \
+&&  mkdir -p /var/run_$USERNAME/httpd/socket \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/socket
+
+ARG APP_PATH
+
+# Update the OS CA store (ca-certificates)
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    dnf update -y ca-certificates
+RUN update-ca-trust extract
+
+WORKDIR $APP_PATH
+
+#
+# Service specific build
+#
+FROM    common_build as service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -63,40 +107,6 @@ ENV AI_ASSISTANT_LESSONS_MAX_CHARS          6000
 #   ユーザー1人・Workspace1つあたりに登録できる学習事項の最大件数 / Maximum number of lessons a single user may register within a single workspace
 ENV AI_ASSISTANT_LESSONS_MAX_COUNT          200
 
-RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
-    dnf install -y \
-    langpacks-en \
-    wget \
-    unzip \
-    httpd \
-    gcc \
-    httpd-devel \
-    python3.11 \
-    python3.11-devel \
-    python3.11-mod_wsgi \
-    python3.11-pip \
-    --exclude=python3.11-setuptools \
-&&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.9 1000000 \
-&&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 100 \
-&&  alternatives --set python3 /usr/bin/python3.11 \
-&&  pip3.11 install poetry==1.8.4 \
-&&  poetry config virtualenvs.create false \
-&&  groupadd $GROUPNAME \
-&&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME \
-&&  setcap 'cap_net_bind_service=+ep' /usr/sbin/httpd \
-&&  chown $USERNAME:$GROUPNAME /var/log/httpd \
-&&  mkdir -p $APACHE_PID_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_PID_DIR \
-&&  mkdir -p $APACHE_SOCKET_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_SOCKET_DIR
-
-# Update the OS CA store (ca-certificates)
-RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
-    dnf update -y ca-certificates
-RUN update-ca-trust extract
-
-WORKDIR $APP_PATH
-
 COPY ./platform_root/platform_api/pyproject.toml ./platform_root/platform_api/poetry.lock $APP_PATH/
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
@@ -109,7 +119,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 
 ARG USERNAME
 ARG GROUPNAME
@@ -160,7 +170,7 @@ CMD ["httpd","-D","FOREGROUND"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 
 ARG USERNAME
 ARG GROUPNAME
