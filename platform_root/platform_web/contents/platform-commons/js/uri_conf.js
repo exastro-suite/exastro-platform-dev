@@ -21,6 +21,16 @@ var api_conf = {
             "get": "/api/{organization_id}/platform/workspaces",
             "delete": "/api/{organization_id}/platform/workspaces/{workspace_id}",
             "put": "/api/{organization_id}/platform/workspaces/{workspace_id}",
+            "sync": {
+                // ワークスペース間の同期(ワークスペース同期): 登録(POST)と履歴一覧(GET)
+                "post": "/api/{organization_id}/platform/sync/workspace",
+                "get": "/api/{organization_id}/platform/sync/workspace",
+                "journal": "/api/{organization_id}/platform/sync/workspace/journal/{sync_id}",
+            },
+            "ita": {
+                // ITAのメニューエクスポート対象メニュー一覧(プラットフォームの認証プロキシ経由でITA APIを呼ぶ)
+                "menu_export_info": "/api/{organization_id}/workspaces/{workspace_id}/ita/menu/export/info/",
+            },
 
             "detail": {
                 "get": "/api/{organization_id}/platform/workspaces/{workspace_id}",
