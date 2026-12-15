@@ -1,0 +1,461 @@
+/* Exastro IT Automation の export_import.css (ita_web_server/contents/common/css/export_import.css) を元にしたもの。
+   ワークスペースの同期画面のメニュー選択部分で使用する。クラス名はITAと同一。 */
+@charset "utf-8";
+/* CSS Document */
+
+.exportImportContainer {
+display: flex;
+flex-direction: column;
+height: 100%;
+}
+.exportImportContainer > div {
+min-height: 0;
+}
+.exportImportHeader {
+flex: 0 0 auto;
+}
+.exportImportBody {
+display: flex;
+flex: 1 1 auto;
+gap: 16px;
+}
+.exportImportBody > div {
+min-width: 0;
+}
+.exportImportSetting {
+overflow: auto;
+flex: 0 0 auto;
+width: 256px; height: 100%;
+padding-right: 16px;
+border-right: 1px solid rgba( 0,0,0,.2 );
+}
+.exportImportSelect {
+overflow: auto;
+flex: 1 1 auto;
+height: 100%;
+}
+.exportImportAllMenu {
+margin-top: 16px;
+}
+.exportImportAllMenuName,
+.exportImportMenuGroup,
+.exportImportSubMenuGroup {
+margin-bottom: 12px; padding: 8px;
+background-color: #FFF;
+background-image: linear-gradient( rgba( 0,0,0,0 ) 16px, rgba( 0,0,0,.05 ) );
+border: 1px solid rgba( 0,0,0,.2 );
+border-radius: 4px;
+}
+.exportImportMenuGroup {
+border-radius: 0 4px 4px 0;
+border-left-width: 4px;
+border-left-color: var(--mainColor50);
+}
+.exportImportMenuGroup {
+margin-left: 48px;
+}
+.exportImportSubMenuGroup {
+margin-top: 8px;
+}
+.exportImportMenuGroup:last-child {
+margin-bottom: 0;
+}
+.exportImportMenuGroupList,
+.exportImportSubMenuGroupList {
+display: none;
+margin-top: 8px;
+padding: 16px;
+background-color: rgba( 0,0,0,.03 );
+border: 1px solid rgba( 0,0,0,.2 );
+border-radius: 2px;
+}
+.exportImportMenuGroupName,
+.exportImportSubMenuGroupName {
+display: flex;
+}
+.exportImportMenuGroupName > *,
+.exportImportSubMenuGroupName > *{
+min-width: 0;
+}
+.exportImportMenuGroupName > .checkboxTextWrap,
+.exportImportSubMenuGroupName > .checkboxTextWrap{
+flex: 1 1 auto;
+padding-right: 8px;
+}
+.exportImportToggleWrap {
+display: flex;
+align-items: center;
+flex:  0 0 auto;
+}
+.exportImportToggleWrap .inner {
+padding: 0 8px;
+}
+.exportImportMenuGroupName,
+.exportImportMenuGroup {
+position: relative;
+z-index: 0;
+}
+.exportImportMenuGroupName::before,
+.exportImportMenuGroup:last-child .exportImportMenuGroupName::after,
+.exportImportMenuGroup::after {
+content: '';
+display: block;
+position: absolute;
+background-color: var(--mainColor50);
+}
+.exportImportMenuGroupName::before {
+top: 50%; left: -32px;
+width: 24px; height: 1px;
+}
+.exportImportMenuGroup::after {
+left: -24px; top: -14px;
+width: 1px;
+height: calc( 100% + 22px );
+}
+.exportImportMenuGroup:last-child::after {
+display: none;
+}
+.exportImportMenuGroup:last-child .exportImportMenuGroupName::after {
+left: -32px; top: -22px;
+width: 1px;
+height: calc( 50% + 23px );
+}
+.exportImportMenuGroupNameUnkown .checkboxTextText {
+opacity: .3;
+}
+.exportImportName .checkboxTextLabel:hover {
+background-color: var(--accentColor10);
+}
+.exportImportMenuName .checkboxTextLabel:hover {
+background-color: rgba( 255,255,255,.5 );
+}
+.exportImportMenuFileName {
+margin-left: 1em;
+font-size: 80%;
+opacity: .5;
+}
+.exportImportSetting .commonBody {
+margin: 8px 0 24px;
+}
+.inputDateContainer {
+width: 100%;
+margin-top: 8px;
+}
+.inputDateBody {
+flex: 1 1 auto;
+}
+.exportImportError {
+position: relative;
+display: inline-flex;
+align-items: center;
+width: 100%;
+min-height: 32px;
+margin: 0;
+padding: 0 8px;
+font-family: "Osaka-mono", "MS Gothic", "monospace";
+letter-spacing: .75px;
+font-size: 14px;
+word-break: break-all;
+color: var(--black50);
+}
+.exportImportError::before {
+content: '';
+display: inline-block;
+width: 18px; height: 18px;
+margin-right: 8px;
+background-color: var(--black50);
+border: 1px solid var(--black50);
+border-radius: 4px;
+opacity: .3;
+}
+.exportImportErrorMessage {
+display: inline-flex;
+margin-left: .5em; padding-left: .5em;
+border-left: 1px solid #C80000;
+color: #C80000;
+}
+.exportImportErrorMessage > .icon {
+margin-right: .2em;
+}
+/* ------------------------------------------------------------------
+   以下はプラットフォーム側の追加分(ITAのexport_import.cssには無い)
+   モーダルの高さは内容に合わせて伸び、ウィンドウの高さに達するまでスクロールを出さない。
+   計算: ウィンドウ高 - モーダル外側の余白(16px×2) - ヘッダ(48px) - フッタ(48px) - コンテナの余白(16px)
+------------------------------------------------------------------ */
+.wscopyContainer {
+height: auto;
+padding: 8px 16px;
+}
+.wscopyContainer .exportImportSetting,
+.wscopyContainer .exportImportSelect {
+height: auto;
+max-height: calc( 100vh - 144px - 104px ); /* 104px = 最上部の「同期元→同期先」表示の高さ + 余白 */
+}
+
+/* STEP1,2(ワークスペース一覧)。表の部分だけがスクロールし、ウィンドウの高さに達するまでは出ない
+   計算: ウィンドウ高 - モーダル外側の余白(32px) - ヘッダ(48px) - フッタ(48px) */
+.wscopyStep {
+display: flex;
+flex-direction: column;
+box-sizing: border-box;
+max-height: calc( 100vh - 128px );
+padding: 8px 16px;
+}
+.wscopyStep > * {
+flex: 0 0 auto;
+}
+.wscopyStep > .tableContainer {
+flex: 0 1 auto;
+display: flex;
+flex-direction: column;
+min-height: 0;
+}
+.wscopyStep > .tableContainer > .tableBody {
+min-height: 0;
+}
+/* common.css の「.dialog .tableContainer { padding: 8px }」を、このモーダルの表だけ打ち消す */
+.dialog .wscopyStep > .tableContainer {
+padding: 0;
+}
+/* STEP1,2 の表の先頭列(ラジオボタン/チェックボックス)を中央揃えにする */
+.wscopyStep .tBodyTh > .ci {
+display: flex;
+justify-content: center;
+align-items: center;
+}
+/* 無効のチェックボックス(新規ワークスペース行)をグレーにする。
+   ITAの「.checkbox:disabled ~ .checkboxLabel」(opacity/cursor)に加えて、チェック時の青を打ち消す */
+.wscopyStep .checkbox:disabled ~ .checkboxLabel {
+background-color: var(--black60) !important;
+background-image: none !important;
+border-color: transparent !important;
+opacity: .3;
+cursor: no-drop;
+}
+
+/* STEP1,2 の説明文 */
+.wscopyDescription {
+padding: 16px 0;
+font-size: 14px;
+letter-spacing: .5px;
+line-height: 1.5;
+}
+
+/* STEP3 左の設定欄の同期元/同期先リスト */
+.exportImportSetting .commonList {
+margin: 0;
+list-style: none;
+}
+
+/* 「新規作成」バッジ(ワークスペース名やタイトルの一部と混同しないよう、べた塗りの角丸にする) */
+.wscopyNewBadge {
+display: inline-block;
+margin-left: 4px; padding: 0 6px;
+background-color: var(--mainColor80);
+border-radius: 4px;
+line-height: 1.6;
+white-space: nowrap;
+font-size: 11px;
+color: var(--white100);
+}
+
+/* 実行確認ダイアログ */
+.wscopyConfirm {
+box-sizing: border-box;
+min-width: 600px; max-height: 60vh;
+overflow: auto;
+margin: 0; padding: 0;
+}
+.wscopyConfirmText {
+padding: 8px 0;
+font-size: 14px;
+letter-spacing: .5px;
+line-height: 1.5;
+}
+.wscopyConfirm .commonList {
+margin: 0;
+list-style: none;
+}
+
+/* 実行確認ダイアログの .alertMessage(confirmMessage が付ける左右margin 30px はインラインstyleのため !important で打ち消す)
+   同期機能のダイアログだけに効かせる(他の画面の .alertMessage には影響しない) */
+.alertMessage:has(> .wscopyConfirm) {
+margin-left: 0 !important;
+margin-right: 0 !important;
+}
+/* 先頭・末尾の文の外側の余白は、ダイアログ本体(.alertMessage の padding 16px)に任せる */
+.wscopyConfirmText:first-child {
+padding-top: 0;
+}
+.wscopyConfirmText:last-child {
+padding-bottom: 0;
+}
+/* 同期元と同期先のブロックの間隔 */
+.wscopyConfirm .commonBody + .commonSubTitle {
+margin-top: 24px;
+}
+/* 見出し(同期元/同期先)とリストの間隔 */
+.wscopyConfirm .commonSubTitle {
+margin-bottom: 8px;
+}
+
+/* STEP3 最上部の「同期元 → 同期先」表示 */
+.wscopyCopyFlow {
+display: flex;
+align-items: center;
+gap: 16px;
+margin-bottom: 16px;
+padding-top: 8px;
+}
+.wscopyCopyBox {
+flex: 1 1 0;
+min-width: 0;
+padding: 8px 16px 12px;
+background-color: #FFF;
+background-image: linear-gradient( rgba( 0, 0, 0, 0 ), rgba( 0, 0, 0, .05 ) );
+border: 1px solid rgba( 0, 0, 0, .2 );
+border-radius: 4px;
+}
+.wscopyCopyBoxTitle {
+margin-bottom: 10px;
+padding-bottom: 6px;
+border-bottom: 1px dotted var(--black20);
+letter-spacing: .5px;
+font-size: 12px;
+color: var(--mainColor80);
+}
+.wscopyCopyBoxName {
+letter-spacing: .5px;
+line-height: 1.4;
+word-break: break-all;
+font-size: 18px;
+color: var(--black80);
+}
+.wscopyCopyArrow {
+flex: 0 0 24px;
+display: flex;
+align-items: center;
+justify-content: center;
+font-size: 24px;
+color: var(--mainColor50);
+}
+
+/* 確認ダイアログでは、末尾の要素の下に余白を残さない */
+.wscopyConfirm > .wscopyCopyFlow:last-child {
+margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------
+   同期管理の「自動更新」間隔の選択
+   ITA の event_flow.css (ita_web_server/contents/common/css/event_flow.css) の選択ボタン部分を元にしたもの。
+------------------------------------------------------------------ */
+.eventFlowSelectWrap {
+position: relative;
+}
+.eventFlowSelectButton {
+overflow: hidden;
+position: relative;
+display: block;
+max-width: 100%; height: 32px;
+margin: 0; padding: 0 20px 0 8px;
+background-color: var(--white100);
+border: 1px solid var(--black40);
+border-radius: 4px;
+letter-spacing: .75px;
+font-size: 14px;
+text-overflow: ellipsis;
+outline: none;
+white-space: nowrap;
+cursor: pointer;
+}
+.eventFlowSelectButton:focus {
+background-color: var(--focusBackgroundColor);
+border-color: var(--focusColor);
+}
+.eventFlowSelectButton::after {
+content: '';
+position: absolute;
+right: 6px; top: 50%;
+transform: translateY(-50%);
+width: 0; height: 0;
+border-color: #888 transparent transparent transparent;
+border-style: solid;
+border-width: 5px 4px 0 4px;
+}
+.eventFlowOpenBlock {
+display: none;
+position: absolute;
+z-index: 50;
+left: 0; top: 34px;
+background-color: #FFF;
+box-shadow: 0 0 8px rgba( 0,0,0,.2 );
+border-radius: 4px;
+border: 1px solid var(--black40);
+}
+.eventFlowIntervalSelectName {
+display: inline-block;
+margin-right: 8px; padding-right: 8px;
+border-right: 1px solid #CCC;
+font-size: 12px;
+color: rgba( 0,0,0,.6 );
+}
+.eventFlowIntervalSelectListBlock {
+left: 0; right: auto;
+}
+.eventFlowIntervalSelectList {
+margin: 0; padding: 4px 0;
+list-style: none;
+}
+.eventFlowIntervalSelectItem {
+padding: 2px 8px;
+white-space: nowrap;
+}
+
+/* 自動更新の状態を示すスピナー(間隔選択ボタンの中)。停止中も同じ大きさで表示してボタンの幅を変えない。
+   停止中: 薄い灰色の輪(回転しない) / 自動更新中: 輪の一部がメインカラーになって回転する */
+@keyframes copyAutoUpdateSpin {
+to { transform: rotate( 360deg ); }
+}
+.copyAutoUpdateSpinner {
+display: inline-block;
+box-sizing: border-box;
+width: 12px; height: 12px;
+margin-right: 6px;
+vertical-align: -1px;
+border: 2px solid rgba( 0,0,0,.15 );
+border-radius: 50%;
+}
+.copyAutoUpdating .copyAutoUpdateSpinner {
+border-top-color: var(--mainColor80);
+animation: copyAutoUpdateSpin .8s linear infinite;
+}
+
+/* STEP3 メニュー一覧の読み込み中(common.css の .nowLoading を使用)
+   読み込み中は、同期元→同期先の表示・設定欄・見出しを出さず、進捗バーだけを表示する */
+.wscopyLoading > :not(.exportImportBody),
+.wscopyLoading .exportImportSetting,
+.wscopyLoading .exportImportSelect > :not(.wscopy_menus) {
+display: none;
+}
+.wscopy_menus.nowLoading {
+min-height: 120px;
+}
+
+/* ワークスペース作成中・同期登録中の表示(文言 + 進捗バー) */
+.wscopyProgress {
+margin: 30px;
+text-align: center;
+}
+.wscopyProgressText {
+font-size: 1.25em;
+line-height: 1.6;
+}
+.wscopyProgressBar {
+height: 16px;
+margin-top: 24px;
+}
+
+/* 履歴モーダルの読み込み中: 進捗バーの左右の余白を詰める(common.css の .nowLoading は左右に64pxずつ空ける) */
+.copyHistoryLoading::after {
+width: calc( 100% - 16px );
+}

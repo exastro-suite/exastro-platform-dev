@@ -573,7 +573,11 @@ function alertMessage(title, message, onclose = null) {
     dialog.open('<div class="alertMessage" style="margin-left: 30px; margin-right: 30px;">'+ message +'</div>');
 }
 
-function confirmMessage(title, message, onOk = null, onCancel = null) {
+/**
+ * 確認ダイアログ(OK / キャンセル)
+ * @param {object} options  省略可。okText: OKボタンの文言、okStyle: OKボタンのstyle(例: "width:200px;")
+ */
+function confirmMessage(title, message, onOk = null, onCancel = null, options = {}) {
     const dialog = new Dialog({
         mode: 'modeless',
         position: 'center',
@@ -583,7 +587,7 @@ function confirmMessage(title, message, onOk = null, onCancel = null) {
         },
         footer: {
             button: {
-                ok: { text: getText("000-80012", "ＯＫ"), action: "positive" },
+                ok: { text: options.okText || getText("000-80012", "ＯＫ"), action: "positive", style: options.okStyle },
                 cancel: { text: getText("000-80013", "キャンセル"), action: "normal" }
             }
         },

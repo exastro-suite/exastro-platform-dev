@@ -32,6 +32,7 @@
         <link rel="stylesheet" href="/_/platform-commons/css/custom_properties.css?ver=__BUILD_VERSION__">
         <link rel="stylesheet" href="/_/platform-commons/css/common.css?ver=__BUILD_VERSION__">
         <link rel="stylesheet" href="/_/platform-commons/css/dialog.css?ver=__BUILD_VERSION__">
+        <link rel="stylesheet" href="/_/platform-commons/css/workspace_copy.css?ver=__BUILD_VERSION__">
 
         <script src="/_/platform-commons/common/js/words.js?ver=__BUILD_VERSION__"></script>
         <script src="/_/platform-commons/common/js/common.js?ver=__BUILD_VERSION__"></script>
@@ -40,6 +41,7 @@
 
         <script src="/_/platform-commons/js/platform_common.js?ver=__BUILD_VERSION__"></script>
         <script src="/_/platform-commons/js/uri_conf.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/js/workspace_copy.js?ver=__BUILD_VERSION__"></script>
         <script src="/_/platform-commons/js/workspaces.js?ver=__BUILD_VERSION__"></script>
 
     </head>
@@ -86,6 +88,11 @@
                                             <span class="inner" text-id="000-80008">一覧</span>
                                         </a>
                                     </li>
+                                    <li class="contentMenuItem">
+                                        <a class="contentMenuLink" href="#copyList" tabindex="-1">
+                                            <span class="inner" text-id="000-82027">同期管理</span>
+                                        </a>
+                                    </li>
                                 </ul>
                             </div>
                             <section class="section tabOpen" id="dataList">
@@ -97,6 +104,12 @@
                                                     <button data-type="tableNew" data-action="positive" style="width:200px; display: none;" class="itaButton tableHeaderMainMenuButton button" id="new_workspace">
                                                         <span class="inner"><span class="icon icon-plus"></span>
                                                         <span text-id="000-80009">作成</span></span>
+                                                    </button>
+                                                </li>
+                                                <li class="tableHeaderMainMenuItem">
+                                                    <button data-type="tableCopy" data-action="positive" style="width:200px; display: none;" class="itaButton tableHeaderMainMenuButton button" id="copy_workspace">
+                                                        <span class="inner"><span class="icon icon-sync"></span>
+                                                        <span text-id="000-82025">同期</span></span>
                                                     </button>
                                                 </li>
                                             </ul>
@@ -143,6 +156,52 @@
                                                     <tr class="tBodyTr tr notfound" style="display:none">
                                                         <td class="tBodyLeftSticky tBodyTh th" rowspan="1" colspan="7" }="" height="50px"><div class="ci" style="text-align: center;" text-id="000-82004">
                                                             使用可能なワークスペースが存在しません
+                                                        </div></td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+                            <section class="section" id="copyList">
+                                <div class="sectionBody">
+                                    <div id="CT" class="tableContainer viewTable">
+                                        <div class="tableHeader">
+                                            <ul class="tableHeaderMainMenuList">
+                                                <li class="tableHeaderMainMenuItem" id="copy_interval_container"></li>
+                                                <li class="tableHeaderMainMenuItem">
+                                                    <button data-type="tableReload" data-action="restore" style="min-width:80px; max-width:80px; width:80px;" class="itaButton tableHeaderMainMenuButton button" id="reload_copy_list">
+                                                        <span class="inner"><span class="icon icon-update01"></span>
+                                                        <span text-id="000-82028">更新</span></span>
+                                                    </button>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                        <div class="tableBody">
+                                            <table class="table" width="100%" id="copy_list">
+                                                <thead class="thead">
+                                                    <tr class="tHeadTr tr">
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="1%" style="white-space:nowrap;"><div class="ci" text-id="000-82101">履歴</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="110px"><div class="ci" text-id="000-82030">実行No.</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="90px"><div class="ci" text-id="000-82031">ステータス</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1"><div class="ci" text-id="000-82032">同期元</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1"><div class="ci" text-id="000-82033">同期先</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="1%" style="white-space:nowrap;"><div class="ci" text-id="000-82097">メニュー</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="90px"><div class="ci" text-id="000-82034">モード</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="100px"><div class="ci" text-id="000-82035">廃止情報</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="100px"><div class="ci" text-id="000-82036">履歴情報</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="140px"><div class="ci" text-id="000-82037">指定時刻</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="110px"><div class="ci" text-id="000-82038">実行ユーザ</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="160px"><div class="ci" text-id="000-82039">開始日時</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="200px"><div class="ci" text-id="000-82100">備考</div></th>
+                                                        <th class="tHeadTh popup th" rowspan="1" colspan="1" width="160px"><div class="ci" text-id="000-82040">最終更新日時</div></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="tbody">
+                                                    <tr class="tBodyTr tr notfound" style="display:none">
+                                                        <td class="tBodyTh th" rowspan="1" colspan="14" height="50px"><div class="ci" style="text-align: center;" text-id="000-82029">
+                                                            同期履歴がありません
                                                         </div></td>
                                                     </tr>
                                                 </tbody>
