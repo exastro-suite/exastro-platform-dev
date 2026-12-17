@@ -36,6 +36,7 @@ pointer-events: none;
 display: flex;
 flex-direction: column;
 width: 640px; height: 100%;
+max-width: 100%;
 }
 .dialogMain {
 overflow: hidden;
