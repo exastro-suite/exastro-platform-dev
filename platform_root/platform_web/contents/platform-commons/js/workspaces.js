@@ -349,7 +349,7 @@ $(function(){
                         '</tr>';
                 }).join('');
             $(dialog.$.dbody).find('.alertMessage').html(
-                `<div class="tableBody" style="max-height:500px; overflow:auto;"><table class="table" style="width:auto;">${head}<tbody class="tbody">${body}</tbody></table></div>`);
+                `<div class="tableBody"><table class="table" style="width:auto;">${head}<tbody class="tbody">${body}</tbody></table></div>`);
         }).catch(() => {
             $(dialog.$.dbody).find('.alertMessage').empty();
         });
