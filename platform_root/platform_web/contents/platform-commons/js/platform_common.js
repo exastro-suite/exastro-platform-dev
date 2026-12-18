@@ -278,6 +278,13 @@ function displayMenu(curent) {
             <li class="menuItem"><a class="menuLink" id="menu_role_management" href="#" style="display: none;">${getText("000-80007", "ロール管理")}</a></li>
             <li class="menuItem"><a class="menuLink" id="menu_settings_notifications" href="#">${getText("000-00183", "通知管理")}</a></li>
 
+            <li class="menuItem">
+                <a class="menuLink menuItemContent" id="menu_job_management" type="button" aria-expanded="false" aria-controls="menu_job_management_accordion_panel" href="#">${getText("000-94001", "ジョブ管理")}</a>
+                <ul id="menu_job_management_accordion_panel" class="menuItem--subGroup" aria-hidden="true">
+                    <li><a class="menuLink ActionList--subGroup" id="menu_notification_jobs" href="#">${getText("000-94002", "通知ジョブ一覧")}</a></li>
+                </ul>
+            </li>
+
             <li class="menuItem"><a class="menuLink" id="menu_service_account_management" href="#" style="display: none;">${getText("000-80056", "サービスアカウント管理")}</a></li>
 
             <li class="menuItem">
@@ -297,6 +304,7 @@ function displayMenu(curent) {
         $('#menu_account_bulk_actions').attr('href', location_conf.href.users.bulk_actions.replace(/{organization_id}/g, CommonAuth.getRealm()));
         $('#menu_role_management').attr('href', location_conf.href.roles.list.replace(/{organization_id}/g, CommonAuth.getRealm()));
         $('#menu_settings_notifications').attr('href', location_conf.href.workspaces.settings.notifications.workspaces.replace(/{organization_id}/g, CommonAuth.getRealm()));
+        $('#menu_notification_jobs').attr('href', location_conf.href.workspaces.notification_jobs.workspaces.replace(/{organization_id}/g, CommonAuth.getRealm()));
         $('#menu_service_account_management').attr('href', location_conf.href.workspaces.settings.service_account_users.workspace.replace(/{organization_id}/g, CommonAuth.getRealm()));
         $('#menu_settings_mailserver').attr('href', location_conf.href.settings.mailserver.replace(/{organization_id}/g, CommonAuth.getRealm()));
         $('#menu_identity_providers').attr('href', location_conf.href.keycloak.identity_providers.replace(/{organization_id}/g, CommonAuth.getRealm()));

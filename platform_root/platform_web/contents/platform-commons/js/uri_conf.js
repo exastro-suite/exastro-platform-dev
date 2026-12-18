@@ -53,6 +53,13 @@ var api_conf = {
             "notifications": {
                 "post": "/api/{organization_id}/platform/workspaces/{workspace_id}/notifications",
             },
+            "notification_jobs": {
+                "get": "/api/{organization_id}/platform/workspaces/{workspace_id}/notification-jobs",
+
+                "detail": {
+                    "get": "/api/{organization_id}/platform/workspaces/{workspace_id}/notification-jobs/{notification_id}",
+                },
+            },
             "service_account_users": {
                 "get": "/api/{organization_id}/platform/workspaces/{workspace_id}/service-account-users",
                 "post": "/api/{organization_id}/platform/workspaces/{workspace_id}/service-account-users",
@@ -207,6 +214,11 @@ var location_conf = {
                     "edit": "/{organization_id}/platform/workspaces/{workspace_id}/settings/service-account-users/{user_id}/edit",
                     "token": "/{organization_id}/platform/workspaces/{workspace_id}/settings/service-account-users/{user_id}/token"
                 },
+            },
+            "notification_jobs": {
+                "workspaces": "/{organization_id}/platform/workspaces/_notification-jobs",
+                "list": "/{organization_id}/platform/workspaces/{workspace_id}/notification-jobs",
+                "detail": "/{organization_id}/platform/workspaces/{workspace_id}/notification-jobs/{notification_id}",
             },
         },
         "roles": {

@@ -107,6 +107,12 @@ ENV AI_ASSISTANT_LESSONS_MAX_CHARS          6000
 #   ユーザー1人・Workspace1つあたりに登録できる学習事項の最大件数 / Maximum number of lessons a single user may register within a single workspace
 ENV AI_ASSISTANT_LESSONS_MAX_COUNT          200
 
+# 通知ジョブのリトライの設定 / Notification job retry settings
+#   通知ジョブのリトライの有効・無効 / Whether retry is enabled for notification jobs
+ENV DEFAULT_ENABLE_RETRY          true
+#   通知ジョブのリトライ回数 / Number of retries for notification jobs
+ENV DEFAULT_RETRY_COUNT_LIMIT     3
+
 COPY ./platform_root/platform_api/pyproject.toml ./platform_root/platform_api/poetry.lock $APP_PATH/
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
