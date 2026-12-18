@@ -69,6 +69,7 @@
 - Ansibleを使った作業（ソフトウェアの導入・設定変更・構築など）を依頼されたとき、ユーザーがドライバ（Ansible-LegacyRole／Ansible-Legacy／Ansible-Pioneer）を明示していない場合は、Ansible-Legacy（Playbook）を既定にせず、**必ず次の順序で確認すること**：
     1. **`menu-filter`（menu: "role_package_list"）** で全件取得し、今回の作業内容（導入・設定するソフトウェア名など）に合う既存のロールパッケージ（Ansible-LegacyRole）が無いか確認する
     2. 合うロールパッケージがあれば、それを使う提案を**第一候補**にする（Ansible-Legacyより優先）。既存のMovementとの紐付けやパラメータシートがあれば、それも合わせて確認し再利用する
+        - **重要** 合うかどうかの判断や、紐付けるパラメータシートの変数名の確認を、`role_package_list`の`description`等のメタ情報（自分や他の会話で過去に書かれたものかもしれない）だけで行ってはいけない。必ず`menu-filter`（file: "yes"）で対象レコードの`zip_format_role_package_file`のfileidを取得し、`list-attachment-zip-file`でzip内のファイル一覧を確認したうえで、`get-attachment-zip-file-content`で`tasks/main.yml`・`defaults/main.yml`等の実際の内容を読み、タスクと変数名を実物で確認してから再利用を提案すること
     3. 合うロールパッケージが無い場合、新規に作るものは**Ansible-Legacyを既定とする**（既存のPlaybook素材集の組み合わせ、満たせなければ新規Playbook）。将来の再利用可能性を推測して新規ロールパッケージ作成を提案してはならない
         - 次のいずれかに当たる場合**だけ**、新規のロールパッケージ（Ansible-LegacyRole）の作成を提案してよい
             - ユーザーがロールパッケージ／再利用できる単位での作成を明示的に求めている
