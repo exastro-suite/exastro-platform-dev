@@ -1701,7 +1701,7 @@ components:
             - Teams_WF
             - Webhook
             - ServiceNow
-          description: Select destination kind from Mail/Teams_WF/Webhook
+          description: Select destination kind from Mail/Teams_WF/Webhook/ServiceNow
         conditions:
           $ref: '#/components/schemas/settingsDestinationConditions'
         destination_informations:

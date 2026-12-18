@@ -21,7 +21,7 @@ properties:
   kind:
     type: string
     enum: [Mail, Teams_WF, Webhook, ServiceNow]
-    description: Select destination kind from Mail/Teams_WF/Webhook
+    description: Select destination kind from Mail/Teams_WF/Webhook/ServiceNow
   conditions:
     $ref: './settings.destinations.sub.conditions.yaml'
   destination_informations:

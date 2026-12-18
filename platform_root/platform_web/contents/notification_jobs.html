@@ -1,0 +1,287 @@
+<!--
+#   Copyright 2026 NEC Corporation
+#
+#   Licensed under the Apache License, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#   Unless required by applicable law or agreed to in writing, software
+#   distributed under the License is distributed on an "AS IS" BASIS,
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#   See the License for the specific language governing permissions and
+#   limitations under the License.
+-->
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="format-detection" content="telephone=no,email=no,address=no">
+        <meta name="theme-color" content="#002B62">
+        <title text-id="000-94006">
+            通知ジョブ一覧 / ジョブ管理 / Exastro Platform
+        </title>
+        <link rel="stylesheet" href="/_/platform-commons/css/platform.css?ver=__BUILD_VERSION__">
+
+        <script type="text/javascript" src="/_/common-auth/js/keycloak.js?ver=__BUILD_VERSION__"></script>
+        <script type="text/javascript" src="/_/common-auth/js/exastro-common-auth-config.js?ver=__BUILD_VERSION__"></script>
+        <script type="text/javascript" src="/_/common-auth/js/exastro-common-auth.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/jquery.js?ver=__BUILD_VERSION__"></script>
+
+        <link rel="stylesheet" href="/_/platform-commons/css/custom_properties.css?ver=__BUILD_VERSION__">
+        <link rel="stylesheet" href="/_/platform-commons/css/common.css?ver=__BUILD_VERSION__">
+        <link rel="stylesheet" href="/_/platform-commons/css/dialog.css?ver=__BUILD_VERSION__">
+
+        <script src="/_/platform-commons/common/js/words.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/common.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/dialog.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/ui.js?ver=__BUILD_VERSION__"></script>
+
+        <script src="/_/platform-commons/js/platform_common.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/js/uri_conf.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/js/notification_jobs.js?ver=__BUILD_VERSION__"></script>
+
+    </head>
+    <body>
+        <div id="container">
+            <div class="containerHeader">
+                <header id="header">
+                    <div class="logo">
+                        <img class="logoImage" src="/_/platform-commons/img/Exastro-logo2-white-rgb.svg?ver=__BUILD_VERSION__" alt="Exastro" style="height:32px; margin:5px 18px;">
+                    </div>
+                    <div class="topicPath">
+                        <ol class="topichPathList" style="visibility:hidden;">
+                        </ol>
+                    </div>
+                    <div class="headerMenu">
+                        <ul class="headerMenuList">
+                            <li class="userInfomation headerMenuItem">
+                            </li>
+                        </ul>
+                    </div>
+                </header>
+            </div>
+            <div class="containerBody">
+                <aside id="menu" class="">
+                    <div class="menuBody">
+                        <nav class="menuNavi">
+                            <ul class="menuList" style="display:none;">
+                            </ul>
+                        </nav>
+                    </div>
+                </aside>
+                <main id="main" style="visibility:hidden;">
+                    <div id="content">
+                        <div class="contentHeader">
+                            <h1 class="contentTitle"><span class="contentTitleInner" text-id="000-94002">通知ジョブ一覧</span></h1>
+                            <p class="contentMenuInfo" text-id="000-94007">ワークスペース内で実行された通知ジョブの実行状況を確認できます。</p>
+                        </div>
+                        <div class="contentBody">
+                            <div class="contentMenu">
+                                <ul class="contentMenuList">
+                                    <li class="contentMenuItem">
+                                        <a class="contentMenuLink tabOpen" href="#dataList" tabindex="-1">
+                                            <span class="inner" text-id="000-80008">一覧</span>
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+                            <section class="section tabOpen" id="dataList">
+                                <div class="sectionBody">
+                                    <div id="MT" class="tableContainer viewTable">
+
+                                        <div class="tableBody" style="flex:0 0 auto; overflow:visible;">
+                                            <table class="table" width="100%" id="notification_jobs_filter">
+                                                <thead class="thead">
+                                                    <tr class="tHeadTr tr">
+                                                        <th data-id="c1" class="tHeadTh popup th" rowspan="1" colspan="1" title="項目名" attr-text-id="title=000-80020" width="250px;"><div class="ci" text-id="000-80020">項目名</div></th>
+                                                        <th data-id="c2" class="tHeadTh popup th" rowspan="1" colspan="1" title="検索条件" attr-text-id="title=000-94033"><div class="ci" text-id="000-94033">検索条件</div></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="tbody">
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94025">通知ID</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <input type="text" class="inputText input" id="filter_id" maxlength="128" style="width:300px;">
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94008">ステータス</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <select class="input" id="filter_status" style="width:200px;">
+                                                                <option value="" text-id="000-94018">(すべて)</option>
+                                                                <option value="Unsent">Unsent</option>
+                                                                <option value="Successful">Successful</option>
+                                                                <option value="Failed">Failed</option>
+                                                                <option value="AbortedExpired">AbortedExpired</option>
+                                                            </select>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94011">通知方式</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <select class="input" id="filter_destination_kind" style="width:200px;">
+                                                                <option value="" text-id="000-94018">(すべて)</option>
+                                                                <option value="Mail">Mail</option>
+                                                                <option value="Teams_WF">Teams_WF</option>
+                                                                <option value="Teams">Teams</option>
+                                                                <option value="Webhook">Webhook</option>
+                                                                <option value="ServiceNow">ServiceNow</option>
+                                                            </select>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94010">宛先名</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <input type="text" class="inputText input" id="filter_destination_name" maxlength="128" style="width:300px;">
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94016">登録日時</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <div class="filterInputFromToDate">
+                                                                <div class="filterInputFromDateWrap">
+                                                                    <input type="text" id="filter_from_date" placeholder="From" attr-text-id="placeholder=000-91007" class="filterInput filterFromDate inputText input" autocomplete="off">
+                                                                </div>
+                                                                <div class="filterInputToDateWrap">
+                                                                    <input type="text" id="filter_to_date" placeholder="To" attr-text-id="placeholder=000-91008" class="filterInput filterToDate inputText input" autocomplete="off">
+                                                                </div>
+                                                                <div class="filterInputDateCalendar">
+                                                                    <button id="btn_target_date" data-action="normal" class="itaButton filterInputDatePicker button">
+                                                                        <span class="inner"><span class="icon icon-cal"></span></span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94013">送信日時</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <div class="filterInputFromToDate">
+                                                                <div class="filterInputFromDateWrap">
+                                                                    <input type="text" id="filter_notification_from_date" placeholder="From" attr-text-id="placeholder=000-91007" class="filterInput filterFromDate inputText input" autocomplete="off">
+                                                                </div>
+                                                                <div class="filterInputToDateWrap">
+                                                                    <input type="text" id="filter_notification_to_date" placeholder="To" attr-text-id="placeholder=000-91008" class="filterInput filterToDate inputText input" autocomplete="off">
+                                                                </div>
+                                                                <div class="filterInputDateCalendar">
+                                                                    <button id="btn_target_notification_date" data-action="normal" class="itaButton filterInputDatePicker button">
+                                                                        <span class="inner"><span class="icon icon-cal"></span></span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94014">HTTPレスポンスコード</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <input type="text" class="inputText input" id="filter_http_response_code" maxlength="10" style="width:120px;">
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94031">リトライ回数</div></th>
+                                                        <td class="tBodyTd td"><div class="ci">
+                                                            <input type="text" class="inputText input" id="filter_retry_count" maxlength="10" style="width:120px;">
+                                                        </div></td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="tableHeader">
+                                            <ul class="tableHeaderMainMenuList">
+                                                <li class="operationMenuItem">
+                                                    <button data-action="positive" class="itaButton button" id="btn_search" style="width:120px;">
+                                                        <span class="inner"><span class="icon icon-search"></span><span text-id="000-94019">検索</span></span>
+                                                    </button>
+                                                </li>
+                                                <li class="operationMenuItem">
+                                                    <button data-action="normal" class="itaButton button" id="btn_clear" style="width:100px;">
+                                                        <span class="inner"><span text-id="000-94020">クリア</span></span>
+                                                    </button>
+                                                </li>
+                                                <li class="operationMenuItem" style="margin-left:auto;">
+                                                    <button class="itaButton button" id="btn_csv_output" style="width:140px;">
+                                                        <span class="inner"><span class="icon icon-download"></span><span text-id="000-94034">CSV出力</span></span>
+                                                    </button>
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        <div class="tableBody">
+                                            <table class="table" width="100%" id="notification_jobs_list">
+                                                <thead class="thead">
+                                                    <tr class="tHeadTr tr">
+                                                        <th data-id="c1" class="tHeadLeftSticky tHeadTh popup th sortableTh" data-sort-key="id" rowspan="1" colspan="1" title="通知ID" attr-text-id="title=000-94025" width="150px"><div class="ci sortHeaderCi"><span text-id="000-94025">通知ID</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c2" class="tHeadTh popup th sortableTh" data-sort-key="destination_name" rowspan="1" colspan="1" title="宛先名" attr-text-id="title=000-94010" width="160px"><div class="ci sortHeaderCi"><span text-id="000-94010">宛先名</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c3" class="tHeadTh popup th sortableTh" data-sort-key="destination_kind" rowspan="1" colspan="1" title="通知方式" attr-text-id="title=000-94011" width="110px"><div class="ci sortHeaderCi"><span text-id="000-94011">通知方式</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c4" class="tHeadTh popup th sortableTh" data-sort-key="notification_status" rowspan="1" colspan="1" title="ステータス" attr-text-id="title=000-94008" width="120px"><div class="ci sortHeaderCi"><span text-id="000-94008">ステータス</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c5" class="tHeadTh popup th sortableTh" data-sort-key="create_timestamp" rowspan="1" colspan="1" title="登録日時" attr-text-id="title=000-94016" width="170px"><div class="ci sortHeaderCi"><span text-id="000-94016">登録日時</span><span class="icon icon-sort_desc sortIcon"></span></div></th>
+                                                        <th data-id="c6" class="tHeadTh popup th sortableTh" data-sort-key="notification_timestamp" rowspan="1" colspan="1" title="送信日時" attr-text-id="title=000-94013" width="170px"><div class="ci sortHeaderCi"><span text-id="000-94013">送信日時</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c7" class="tHeadTh popup th sortableTh" data-sort-key="http_response_code" rowspan="1" colspan="1" title="HTTPレスポンスコード" attr-text-id="title=000-94014" width="100px"><div class="ci sortHeaderCi"><span text-id="000-94014">HTTP応答</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c8" class="tHeadTh popup th" rowspan="1" colspan="1" title="ServiceNow送信方式" attr-text-id="title=000-94037" width="110px"><div class="ci" text-id="000-94037">ServiceNow送信方式</div></th>
+                                                        <th data-id="c9" class="tHeadTh popup th sortableTh" data-sort-key="retry_count" rowspan="1" colspan="1" title="リトライ回数" attr-text-id="title=000-94031" width="90px"><div class="ci sortHeaderCi"><span text-id="000-94031">リトライ回数</span><span class="icon icon-sort sortIcon"></span></div></th>
+                                                        <th data-id="c10" class="tHeadTh popup th" rowspan="1" colspan="1" width="90px"><div class="ci"></div></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="tbody">
+                                                    <tr class="tBodyTr tr datarow-template" style="cursor:pointer; display:none" data-id="${notification_id}">
+                                                        <th class="tBodyLeftSticky tBodyTh th to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci textOverWrap" style="text-align: left;">${notification_id}</div></th>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci textOverWrap">${destination_name}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci">${destination_kind}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci">${notification_status_label}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci" style="text-align: center;">${create_timestamp}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci" style="text-align: center;">${notification_timestamp}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci" style="text-align: center;">${http_response_code}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci" style="text-align: center;">${servicenow_method}</div></td>
+                                                        <td class="tBodyTd td to_detail" data-id="${notification_id}" rowspan="1" colspan="1"><div class="ci" style="text-align: center;">${retry_count}</div></td>
+                                                        <td class="tBodyTd td" rowspan="1" colspan="1"><div class="ci">
+                                                            <button title="詳細" attr-text-id="title=000-80019" data-action="normal" class="itaButton button button_detail" data-id="${notification_id}" style="width:90px;">
+                                                                <span class="inner">
+                                                                    <span class="iconButtonBody" text-id="000-80019">詳細</span>
+                                                                </span>
+                                                            </button>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr notfound" style="display:none">
+                                                        <td class="tBodyLeftSticky tBodyTh th" rowspan="1" colspan="10" height="50px"><div class="ci" style="text-align: center;" text-id="000-94017">
+                                                            通知ジョブが存在しません
+                                                        </div></td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="tableFooter">
+                                            <div class="tableFooterInner">
+                                                <div class="tableFooterBlock pagingMove" id="notification_jobs_pager">
+                                                    <ul class="tableFooterList">
+                                                        <li class="tableFooterItem">
+                                                            <button class="pagingMoveButton" data-type="first" disabled><span class="icon icon-first"></span></button>
+                                                        </li>
+                                                        <li class="tableFooterItem">
+                                                            <button class="pagingMoveButton" data-type="prev" disabled><span class="icon icon-prev"></span></button>
+                                                        </li>
+                                                        <li class="tableFooterItem">
+                                                            <div class="pagingPage">
+                                                                <span class="pagingCurrentPage">1</span>
+                                                                <span class="pagingPageJumpNumber" text-id="000-80027">ページ</span>
+                                                            </div>
+                                                        </li>
+                                                        <li class="tableFooterItem">
+                                                            <button class="pagingMoveButton" data-type="next" disabled><span class="icon icon-next"></span></button>
+                                                        </li>
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </main>
+            </div>
+            <div class="containerLoading"></div>
+        </div>
+    </body>
+</html>

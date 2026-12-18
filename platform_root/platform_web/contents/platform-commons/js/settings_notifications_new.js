@@ -59,7 +59,7 @@ $(function(){
         // $('.description_Teams').html(getText('000-87018', 'URL形式'));
         $('.description_Teams_WF').html(getText('000-87018', 'URL形式'));
         $('.description_Webhook').html(getText('000-87019', '1行目 URL形式<br>2行目 ヘッダー内容'));
-        $('.description_ServiceNow').html(getText('000-87050', 'ServiceNow API URL (個別登録用): ServiceNow テーブルAPIのURLを入力します。<br><br>※バッチAPIを利用して一括で登録を行いたい場合は「一括登録」にチェックを入れ、以下を入力します。<br>ServiceNow API URL (一括登録用): ServiceNow バッチAPIのURLを入力します。<br>送信間隔 (秒): 一括登録を実行する間隔を指定します。ここで指定した秒数毎にバッチAPIがコールされます。入力可能範囲 1～3600<br>一回に送信する最大件数: 一括登録を実行する際に送信されるメッセージの最大件数を指定します。入力可能範囲 1～10000'));
+        $('.description_ServiceNow').html(getText('000-87050', 'ServiceNow API URL (個別登録用): ServiceNow テーブルAPIのURLを入力します。<br><br>通知のたびに、新規登録(POST)と更新(PATCH)のどちらを行うかが自動的に判定されます。<br>通常は新規レコードとして登録されます。同じ事象について、同じ通知先宛てにOASEから事前に通知が行われている場合は、その際に作成されたレコードの情報が引き継がれ、後続の通知は新規登録ではなく既存レコードの更新として処理されます（事前通知と事後通知で同じ通知先を使用している場合に限ります。通知先が異なる場合は、それぞれ新規レコードとして登録されます）。<br>更新(PATCH)時は、URLの末尾にsys_idを自動的に追加します。<br>例: OASEでインシデントの起票→対処→クローズを行う場合、起票時は新規登録(POST)され、対処・クローズ時は同じ通知先であれば起票時のレコードが更新(PATCH)されます。<br><br>※バッチAPIを利用して一括で登録・更新を行いたい場合は「一括登録」にチェックを入れ、以下を入力します。<br>ServiceNow API URL (一括登録用): ServiceNow バッチAPIのURLを入力します。<br>送信間隔 (秒): 一括登録を実行する間隔を指定します。ここで指定した秒数毎にバッチAPIがコールされます。入力可能範囲 1～3600<br>一回に送信する最大件数: 一括登録を実行する際に送信されるメッセージの最大件数を指定します。入力可能範囲 1～10000'));
 
         $('.destination_informations').css('display', 'none');
         $('.description_no_select').css('display', '');

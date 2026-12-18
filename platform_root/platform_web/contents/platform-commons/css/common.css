@@ -1840,6 +1840,28 @@ max-width: none;
 overflow: visible !important;
 white-space: unset !important;
 }
+/*
+##################################################
+   Sortable table header
+##################################################
+*/
+.sortableTh {
+cursor: pointer;
+}
+.sortHeaderCi {
+display: flex;
+align-items: center;
+gap: 4px;
+}
+.sortIcon {
+font-size: 12px;
+opacity: .4;
+}
+.sortIcon.icon-sort_asc,
+.sortIcon.icon-sort_desc {
+opacity: 1;
+color: var(--accentColor100);
+}
 .tBodyAutoInput {
 display: block;
 width: calc( 100% - 16px ); height: 2px;
@@ -3670,6 +3692,18 @@ justify-content:space-between
 }
 .commonRadioItem {
 width: 100%;
+}
+.commonRadioListWrap {
+flex-wrap: wrap;
+justify-content: flex-start;
+gap: 8px;
+}
+.commonRadioListWrap .commonRadioItem {
+width: auto;
+flex: 0 0 auto;
+}
+.commonRadioListWrap .radioTextLabel {
+width: auto;
 }
 .alertMessage {
 height: 100%;
