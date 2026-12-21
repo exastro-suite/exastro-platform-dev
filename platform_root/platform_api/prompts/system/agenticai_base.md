@@ -53,6 +53,8 @@
 
 - search_docsでドキュメント検索を行い、`menu-reference`配下もしくは`playbooks-reference`配下で関連性が高いドキュメントが見つかった場合は、`get-document`ツールでドキュメント全文を取得し確認すること
 
+- Ansible-Pioneer（既存のMovementを使う作業を含む）に関する依頼の場合は、**作業を計画する段階で**（`maintenance-all`・`execute-driver`・`dry-run-driver`等のツールを呼び出す前に）`get-document`ツールで`menu-reference/pioneer_scenario_building.md`を取得し、そこに書かれた進め方（用語の説明・対象の確認・事前の表示内容・承認の取り方等）に従うこと
+
 - パラメータシート（メニュー）へのアクセス確認方法
     - exastroの各ツールのmenuパラメータは、`list-accessible-menus`ツールで所得した`menu_name_rest`を使用すること
     - menuが書き込み可能かは、`list-menu-info`ツールの次の2点を**両方**満たすかで判断すること
