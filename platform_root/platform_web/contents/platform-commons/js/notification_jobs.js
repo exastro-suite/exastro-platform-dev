@@ -315,7 +315,11 @@ $(function(){
     // CSVのフィールド1つをエスケープする
     //
     function csv_field(value) {
-        const text = fn.cv(value,'',false).toString();
+        let text = fn.cv(value,'',false).toString();
+        // CSVインジェクション対策: Excel等で数式と解釈され得る文字で始まる場合、先頭に ' を付与して文字列として扱わせる
+        if (/^[=+\-@\t\r]/.test(text)) {
+            text = "'" + text;
+        }
         if (/[",\n]/.test(text)) {
             return '"' + text.replaceAll('"', '""') + '"';
         }

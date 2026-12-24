@@ -657,7 +657,7 @@ def test_execute_servicenow_one_update_with_sys_id():
     workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
 
     sn_api_url = "http://sn.dummy/api/api_url"
-    sn_sys_id = "sys-id-0001"
+    sn_sys_id = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
     sn_update_url = f"{sn_api_url}/{sn_sys_id}"
     sn_user = "sn_user01"
     sn_p = "sn-pw01"
@@ -709,7 +709,7 @@ def test_execute_servicenow_one_update_with_sys_id_placeholder():
     organization_id = list(testdata.ORGANIZATIONS.keys())[0]
     workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
 
-    sn_sys_id = "sys-id-0002"
+    sn_sys_id = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
     sn_api_url = "http://sn.dummy/api/api_url/{{ sys_id }}/sub"
     sn_update_url = f"http://sn.dummy/api/api_url/{sn_sys_id}/sub"
     sn_user = "sn_user01"
@@ -756,7 +756,7 @@ def test_execute_servicenow_one_update_with_sys_id_and_query_string():
     organization_id = list(testdata.ORGANIZATIONS.keys())[0]
     workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
 
-    sn_sys_id = "sys-id-0003"
+    sn_sys_id = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
     sn_api_url = "http://sn.dummy/api/api_url?sysparm_display_value=true"
     sn_update_url = f"http://sn.dummy/api/api_url/{sn_sys_id}?sysparm_display_value=true"
     sn_user = "sn_user01"
@@ -790,6 +790,81 @@ def test_execute_servicenow_one_update_with_sys_id_and_query_string():
         assert len(sn_requests_history) == 1
         # methodがPATCH(更新)であること
         assert sn_requests_history[0].method == 'PATCH'
+
+
+def test_execute_servicenow_one_update_with_invalid_sys_id():
+    """servicenow連携(個別送信) 異常系（_servicenow_sys_idがServiceNowのsys_id形式でない場合）
+
+    _servicenow_sys_idに"../"等を含む不正な値が指定された場合、
+    URLへの連結を行わず送信自体を行わない（失敗扱いとする）ことを検証する。
+    """
+    testdata = import_module("tests.db.exports.testdata")
+
+    organization_id = list(testdata.ORGANIZATIONS.keys())[0]
+    workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
+
+    sn_api_url = "http://sn.dummy/api/api_url"
+    sn_sys_id = "../../sys_user/xxx"
+    sn_user = "sn_user01"
+    sn_p = "sn-pw01"
+
+    sn_body = {"field1": "value1", "field2": "value2"}
+
+    queue = make_notification_servicenow_one(
+        organization_id, workspace_id, sn_api_url, sn_user, sn_p, sn_body,
+        func_informations={"_servicenow_sys_id": sn_sys_id})
+
+    with test_common.requsts_mocker_default() as requests_mocker:
+        executor = NotificationJobExecutor(queue)
+        result = executor.execute_base()
+
+        # 失敗を返すこと
+        assert not result
+        # ステータスが失敗に更新されていること
+        assert get_notification_status(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) == const.NOTIFICATION_STATUS_FAILED
+        # 送信失敗時はNOTIFICATION_TIMESTAMPが更新されない(Noneのまま)こと
+        assert get_notification_timestamp(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) is None
+
+        # sys_idの形式チェックで弾かれ、HTTPリクエスト自体を行わないこと
+        sn_requests_history = [his for his in requests_mocker.request_history if 'sn.dummy' in his.url]
+        assert len(sn_requests_history) == 0
+
+
+def test_execute_servicenow_one_new_with_unresolved_sys_id_placeholder():
+    """servicenow連携(個別送信) 異常系（sys_id未指定で、table_api_urlに{{ sys_id }}プレースホルダーが残っている場合）
+
+    func_informationsに_servicenow_sys_idの指定が無い（新規登録/POST）にもかかわらず、
+    table_api_urlに{{ sys_id }}プレースホルダーが含まれている場合、
+    プレースホルダーが未解決のままPOSTされるのを防ぎ、送信を失敗とすることを検証する。
+    """
+    testdata = import_module("tests.db.exports.testdata")
+
+    organization_id = list(testdata.ORGANIZATIONS.keys())[0]
+    workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
+
+    sn_api_url = "http://sn.dummy/api/api_url/{{ sys_id }}/sub"
+    sn_user = "sn_user01"
+    sn_p = "sn-pw01"
+
+    sn_body = {"field1": "value1", "field2": "value2"}
+
+    # _servicenow_sys_idを指定しない(新規登録/POST)
+    queue = make_notification_servicenow_one(organization_id, workspace_id, sn_api_url, sn_user, sn_p, sn_body)
+
+    with test_common.requsts_mocker_default() as requests_mocker:
+        executor = NotificationJobExecutor(queue)
+        result = executor.execute_base()
+
+        # 失敗を返すこと
+        assert not result
+        # ステータスが失敗に更新されていること
+        assert get_notification_status(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) == const.NOTIFICATION_STATUS_FAILED
+        # 送信失敗時はNOTIFICATION_TIMESTAMPが更新されない(Noneのまま)こと
+        assert get_notification_timestamp(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) is None
+
+        # プレースホルダー未解決のため、HTTPリクエスト自体を行わないこと
+        sn_requests_history = [his for his in requests_mocker.request_history if 'sn.dummy' in his.url]
+        assert len(sn_requests_history) == 0
 
 
 @mock.patch.dict(os.environ, {"JOB_NOTIFICATION_SERVICENOW_BATCH_MAX_WORKERS": "1"})
@@ -893,7 +968,7 @@ def test_execute_servicenow_batch_mixed_post_and_patch():
     sn_batch_url = "http://sn.dummy/api/batch_url"
     sn_api_url = "http://sn.dummy/api/api_url"
     sn_api_path = "/api/api_url"
-    sn_sys_id = "sys-mix-01"
+    sn_sys_id = "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
     sn_user = "sn_user01"
     sn_p = "sn-pw01"
 
@@ -1313,6 +1388,104 @@ def test_execute_servicenow_batch_invalid_message():
 
             # HTTPCODEとRESPONSE BODYがないこと
             assert_notification_response(organization_id, workspace_id, queue['PROCESS_EXEC_ID'], None, None)
+
+
+@mock.patch.dict(os.environ, {"JOB_NOTIFICATION_SERVICENOW_BATCH_MAX_WORKERS": "1"})
+def test_execute_servicenow_batch_invalid_sys_id():
+    """servicenow連携(一括送信) 異常系（_servicenow_sys_idがServiceNowのsys_id形式でない場合）
+
+    _servicenow_sys_idに"../"等を含む不正な値が指定された場合、
+    URLへの連結を行わず送信自体を行わない（失敗扱いとする）ことを検証する。
+    """
+    testdata = import_module("tests.db.exports.testdata")
+
+    organization_id = list(testdata.ORGANIZATIONS.keys())[0]
+    workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
+
+    sn_batch_url = "http://sn.dummy/api/batch_url"
+    sn_api_url = "http://sn.dummy/api/api_url"
+    sn_user = "sn_user01"
+    sn_p = "sn-pw01"
+
+    sn_bodys = [
+        {"field1": "value1-1", "field2": "value1-2"},
+        {"field1": "value2-1", "field2": "value2-2"},
+        {"field1": "value3-1", "field2": "value3-2"},
+    ]
+
+    func_informations_list = [
+        {"_servicenow_sys_id": "../../sys_user/xxx"},
+        {"_servicenow_sys_id": "../../sys_user/yyy"},
+        {"_servicenow_sys_id": "../../sys_user/zzz"},
+    ]
+
+    queues = make_notification_servicenow_batch(
+        organization_id, workspace_id, sn_batch_url, sn_api_url, sn_user, sn_p, sn_bodys,
+        func_informations_list=func_informations_list)
+
+    with test_common.requsts_mocker_default() as requests_mocker:
+        executor = NotificationJobExecutor(queues[0], queues)
+        result = executor.execute_base()
+
+        # 失敗なのでFalseを返すこと
+        assert not result
+
+        for queue in queues:
+            # ステータスが失敗に更新されていること
+            assert get_notification_status(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) == const.NOTIFICATION_STATUS_FAILED
+
+            # HTTPCODEとRESPONSE BODYがないこと
+            assert_notification_response(organization_id, workspace_id, queue['PROCESS_EXEC_ID'], None, None)
+
+        # sys_idの形式チェックで弾かれ、batch_api_urlへのHTTPリクエスト自体を行わないこと
+        sn_requests_history = [his for his in requests_mocker.request_history if his.url == sn_batch_url]
+        assert len(sn_requests_history) == 0
+
+
+@mock.patch.dict(os.environ, {"JOB_NOTIFICATION_SERVICENOW_BATCH_MAX_WORKERS": "1"})
+def test_execute_servicenow_batch_new_with_unresolved_sys_id_placeholder():
+    """servicenow連携(一括送信) 異常系（sys_id未指定で、table_api_urlに{{ sys_id }}プレースホルダーが残っている場合）
+
+    func_informationsに_servicenow_sys_idの指定が無い（新規登録/POST）メッセージについて、
+    table_api_urlに{{ sys_id }}プレースホルダーが含まれている場合、
+    プレースホルダーが未解決のままPOSTされるのを防ぎ、送信を失敗とすることを検証する。
+    """
+    testdata = import_module("tests.db.exports.testdata")
+
+    organization_id = list(testdata.ORGANIZATIONS.keys())[0]
+    workspace_id = testdata.ORGANIZATIONS[organization_id]["workspace_id"][0]
+
+    sn_batch_url = "http://sn.dummy/api/batch_url"
+    sn_api_url = "http://sn.dummy/api/api_url/{{ sys_id }}/sub"
+    sn_user = "sn_user01"
+    sn_p = "sn-pw01"
+
+    sn_bodys = [
+        {"field1": "value1-1", "field2": "value1-2"},
+        {"field1": "value2-1", "field2": "value2-2"},
+    ]
+
+    # いずれも_servicenow_sys_idを指定しない(新規登録/POST)
+    queues = make_notification_servicenow_batch(
+        organization_id, workspace_id, sn_batch_url, sn_api_url, sn_user, sn_p, sn_bodys)
+
+    with test_common.requsts_mocker_default() as requests_mocker:
+        executor = NotificationJobExecutor(queues[0], queues)
+        result = executor.execute_base()
+
+        # 失敗なのでFalseを返すこと
+        assert not result
+
+        for queue in queues:
+            # ステータスが失敗に更新されていること
+            assert get_notification_status(organization_id, workspace_id, queue['PROCESS_EXEC_ID']) == const.NOTIFICATION_STATUS_FAILED
+
+            # HTTPCODEとRESPONSE BODYがないこと
+            assert_notification_response(organization_id, workspace_id, queue['PROCESS_EXEC_ID'], None, None)
+
+        # プレースホルダー未解決のため、batch_api_urlへのHTTPリクエスト自体を行わないこと
+        sn_requests_history = [his for his in requests_mocker.request_history if his.url == sn_batch_url]
+        assert len(sn_requests_history) == 0
 
 
 @mock.patch.dict(os.environ, {"JOB_NOTIFICATION_SERVICENOW_BATCH_MAX_WORKERS": "1"})

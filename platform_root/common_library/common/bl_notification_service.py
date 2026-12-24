@@ -501,6 +501,18 @@ NOTIFICATION_JOB_SORT_COLUMNS = {
 }
 
 
+def _escape_like(value):
+    """LIKE検索用にワイルドカード文字(\\, %, _)をエスケープする
+
+    Args:
+        value (str): エスケープ対象の値
+
+    Returns:
+        str: エスケープ後の値（呼び出し側でLIKE句に`ESCAPE '\\\\'`の指定が必要）
+    """
+    return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
 def notification_job_list(organization_id, workspace_id, page_size=100, current_page=1,
                           id=None, notification_status=None, func_id=None, destination_id=None,
                           destination_name=None, destination_kind=None,
@@ -558,8 +570,8 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
         parameters["destination_id"] = destination_id
 
     if destination_name:
-        where_clauses.append("DESTINATION_NAME LIKE %(destination_name)s")
-        parameters["destination_name"] = f"%{destination_name}%"
+        where_clauses.append("DESTINATION_NAME LIKE %(destination_name)s ESCAPE '\\\\'")
+        parameters["destination_name"] = f"%{_escape_like(destination_name)}%"
 
     if destination_kind:
         where_clauses.append("DESTINATION_KIND = %(destination_kind)s")
@@ -570,8 +582,8 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
         parameters["http_response_code"] = http_response_code
 
     if http_response_body:
-        where_clauses.append("HTTP_RESPONSE_BODY LIKE %(http_response_body)s")
-        parameters["http_response_body"] = f"%{http_response_body}%"
+        where_clauses.append("HTTP_RESPONSE_BODY LIKE %(http_response_body)s ESCAPE '\\\\'")
+        parameters["http_response_body"] = f"%{_escape_like(http_response_body)}%"
 
     if retry_count is not None:
         where_clauses.append("RETRY_COUNT = %(retry_count)s")
@@ -624,9 +636,11 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
             parameters["offset"] = offset
 
             # Get data with pagination
+            # 同値での並び順がページをまたいで安定するよう、一意なNOTIFICATION_IDをタイブレークに追加する
+            tie_breaker = "" if sort_column == "NOTIFICATION_ID" else ", NOTIFICATION_ID ASC"
             list_query = (
                 queries_bl_notification.SQL_QUERY_NOTIFICATION_MESSAGES + where_clause
-                + f" ORDER BY {sort_column} {sort_direction} LIMIT %(limit)s OFFSET %(offset)s"
+                + f" ORDER BY {sort_column} {sort_direction}{tie_breaker} LIMIT %(limit)s OFFSET %(offset)s"
             )
             cursor.execute(list_query, parameters)
             results = cursor.fetchall()

@@ -524,6 +524,10 @@ class NotificationJobExecutor(BaseJobExecutor):
                 table_api_url = destination_information['table_api_url']
                 if sys_id:
                     table_api_url = self.__build_servicenow_update_url(table_api_url, sys_id)
+                elif self.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.search(table_api_url):
+                    # sys_id未指定(新規登録/POST)で、URLに{{ sys_id }}プレースホルダーが
+                    # 残ったまま送信されるのを防ぐ
+                    raise Exception(f"unresolved sys_id placeholder in table_api_url: {table_api_url}")
 
                 allowed, reason = validation.is_webhook_host_allowed(urlparse(table_api_url).hostname)
                 if not allowed:
@@ -560,6 +564,10 @@ class NotificationJobExecutor(BaseJobExecutor):
     # ServiceNow更新先URLのsys_id置換用プレースホルダー（例: {{ sys_id }}）
     __SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*sys_id\s*\}\}")
 
+    # ServiceNowのsys_id形式（32桁の16進数）。URLへの連結・置換前に形式チェックし、
+    # "../"等を含む値によるパス・クエリの書き換えを防ぐ
+    __SERVICENOW_SYS_ID_PATTERN = re.compile(r"^[0-9a-fA-F]{32}$")
+
     @classmethod
     def __build_servicenow_update_url(cls, table_api_url: str, sys_id: str) -> str:
         """ServiceNow更新（PATCH）用のURLを作成する
@@ -572,9 +580,15 @@ class NotificationJobExecutor(BaseJobExecutor):
             table_api_url (str): 通知先のURL（例: https://xxx.service-now.com/api/now/table/incident、または .../incident/{{ sys_id }}）
             sys_id (str): 更新対象のsys_id
 
+        Raises:
+            ValueError: sys_idがServiceNowのsys_id形式（32桁の16進数）でない場合
+
         Returns:
             str: 更新（PATCH）用のURL
         """
+        if not cls.__SERVICENOW_SYS_ID_PATTERN.match(sys_id):
+            raise ValueError(f"invalid servicenow sys_id format: {sys_id}")
+
         replaced_url, replaced_count = cls.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.subn(lambda m: sys_id, table_api_url)
         if replaced_count > 0:
             return replaced_url
@@ -666,6 +680,10 @@ class NotificationJobExecutor(BaseJobExecutor):
                     )
                 else:
                     method = "POST"
+                    if NotificationJobExecutor.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.search(destination_information['table_api_url']):
+                        # sys_id未指定(新規登録/POST)で、URLに{{ sys_id }}プレースホルダーが
+                        # 残ったまま送信されるのを防ぐ
+                        raise Exception(f"unresolved sys_id placeholder in table_api_url: {destination_information['table_api_url']}")
                     table_api_path = NotificationJobExecutor.__get_relative_url(
                         destination_information['table_api_url']
                     )
