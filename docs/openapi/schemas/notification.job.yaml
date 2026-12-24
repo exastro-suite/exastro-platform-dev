@@ -54,6 +54,11 @@ properties:
     type: string
     description: HTTP response body
     nullable: true
+  servicenow_method:
+    type: string
+    enum: [POST, PATCH]
+    description: 'HTTP method used for the ServiceNow request (derived from func_informations._servicenow_sys_id). Only set when destination_kind is ServiceNow.'
+    nullable: true
   enable_retry:
     type: boolean
     description: Whether retry is enabled

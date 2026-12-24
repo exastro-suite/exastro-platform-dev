@@ -53,6 +53,8 @@
 
 - search_docsでドキュメント検索を行い、`menu-reference`配下もしくは`playbooks-reference`配下で関連性が高いドキュメントが見つかった場合は、`get-document`ツールでドキュメント全文を取得し確認すること
 
+- Ansible-Pioneer（既存のMovementを使う作業を含む）に関する依頼の場合は、**作業を計画する段階で**（`maintenance-all`・`execute-driver`・`dry-run-driver`等のツールを呼び出す前に）`get-document`ツールで`menu-reference/pioneer_scenario_building.md`を取得し、そこに書かれた進め方（用語の説明・対象の確認・事前の表示内容・承認の取り方等）に従うこと
+
 - パラメータシート（メニュー）へのアクセス確認方法
     - exastroの各ツールのmenuパラメータは、`list-accessible-menus`ツールで所得した`menu_name_rest`を使用すること
     - menuが書き込み可能かは、`list-menu-info`ツールの次の2点を**両方**満たすかで判断すること
@@ -214,3 +216,37 @@
 - パラメータ集に関する留意事項
     - パラメータ集が表示するのは、ITAのパラメータシートに登録された情報であり、対象機器からリアルタイムに取得した実構成ではない。
     - ユーザーが実機の現在状態やコマンド実行結果を求めている場合は、パラメータ集だけで回答できると判断しないこと。
+
+- 「パラメータシートAとBを比較して」などの依頼を受けた場合は、比較機能(compare_*)を使う
+    1.`menu_definition_list` で A・B が存在し、 `sheet_type` が「パラメータシート(ホスト/オペレーション)」であること、および `vertical` の組み合わせが一致していることを確認する（不一致なら比較不可と報告して終了）
+    2. `compare_list` / `compare_detail` の `privilege` と `row_*_flag` を事前に全て確認する（書き込み不可があれば、提案前に報告して終了。権限変更の代替案は出さない）
+    3. `get-document` で `tool-reference/ita_compare.md` と `menu-reference/compare_list.md`(必要なら `compare_detail.md` ) を取得する
+    4. `menu-filter(compare_list, 廃止済み含む)` で既存の比較設定を確認し、再利用できるなら再利用を第一候補にする
+    5. 新規作成する場合の対応を下記に示す。
+        - 両シートの項目名・項目数から `detail_flg` を判定し、比較設定名・シート1/2の割り当て・detail_flg を示して `ask_user_choice` で承認を得る。
+        - `detail_flg=True` の場合、承認前に次の対応表を必ずMarkdownで提示する。列は「表示順／結果の項目名／シート1の項目名（REST名・型）／シート2の項目名（REST名・型）／対応づけの根拠（同名・類似名・順序・型一致など）」とする。対応づけない項目と、その理由も明記する。
+        - 提示する値は、実際に登録する値（ `compare_list` と `compare_detail` の各列）そのものにする。推測値のまま承認を求めない。
+        - 承認の分け方を2段階にする。① `compare_list` の登録と対応方針を承認する。②登録後に `list-menu-info-pulldown` で `target_column_*` の確定値を取得し、確定した `compare_detail` の全レコードをMarkdownで提示して再承認する。②で拒否された場合は、①で登録した比較設定を廃止するか残すかを確認する。
+        - `compare_col_title` は、候補を提示しつつユーザーに確認して決める（推測で決めない）
+        - ファイルアップロード項目（FileUploadColumn）も、他の項目と同様に対応づけの対象とする
+        - `ask_user_choice` の `question` に、登録件数と要点を含める。詳細表は直前の `display_html` またはMarkdownで同じメッセージ内に出す。
+        - 選択肢として「登録する／内容を確認したい／対応を修正したい／中止する」を用意する。「確認したい」が選ばれたら、何を確認したいかを `ask_user_input` で聞く。
+        - 既存ルール（1つずつ確認）に加えて、自信のない対応づけには「要確認」を付けて、承認の前に1項目ずつ聞く。
+        - 既存の比較設定に比較詳細を追加する場合は、既存の登録内容を変更せず、追加のみとする
+    6. 承認後に `maintenance-all` で `compare_list` （必要なら `compare_detail` ）を登録する
+    7. 基準日時・対象ホストをユーザーに確認し（ `ask_user_input` で1回にまとめる）、`compare-execute` を実行する
+    8. `compare-execute` の結果を `表示ツール` にそのまま渡して表示する
+        - `result.data` を加工せずに渡し、`compare` 名と `base_date_1/2` を必ず添える
+        - `display_html` で自作して表示しない。表示した内容をMarkdownで重複出力しない
+        - ファイル項目の差分は、表示ツール内のボタンで確認する。 `ask_user_choice` で重ねて聞かない
+        - 表示の後に、差異の要点（件数、気になる値）を短い文章で補足する
+    9. 作業用に作った比較設定を残すか廃止するかを `ask_user_choice` で確認する
+
+- 比較結果の表示に関する留意事項
+    - 比較結果の表示結果は私に返らない。ボタンが押されたかどうかも分からない
+    - 比較結果から、次の点に気づいたら、表示の後の補足で指摘する
+        - 値の先頭や末尾の空白
+        - 桁の違い（60 と 6 など）
+        - ファイル名が同じなのに内容が異なる、またはその逆
+    - ファイル差分を私が実行する場合（表示ツールがボタンから私に依頼する構成を取る場合）は、 `compare-files` の `compare_target_column` に、結果の `_file_compare_execute_info.<項目名>.parameter.copmare_target_column` の値（例: `ファイル[1]`）を使い、 `host` は1ホストずつ指定する
+    - 比較対象はパラメータシートに登録された値であり、対象機器の実構成ではない

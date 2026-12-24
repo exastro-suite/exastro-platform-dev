@@ -486,7 +486,41 @@ def notification_job_get(organization_id, workspace_id, notification_id):
     return data
 
 
-def notification_job_list(organization_id, workspace_id, page_size=100, current_page=1, notification_status=None, func_id=None, destination_id=None, from_date=None, to_date=None):
+#   並び替え可能な項目とDBカラム名の対応(SQLインジェクション対策のため許可リストを介して解決する)
+#   Sortable fields mapped to DB columns (resolved through an allow-list to prevent SQL injection)
+NOTIFICATION_JOB_SORT_COLUMNS = {
+    "id": "NOTIFICATION_ID",
+    "destination_name": "DESTINATION_NAME",
+    "destination_kind": "DESTINATION_KIND",
+    "notification_status": "NOTIFICATION_STATUS",
+    "create_timestamp": "CREATE_TIMESTAMP",
+    "notification_timestamp": "NOTIFICATION_TIMESTAMP",
+    "last_update_timestamp": "LAST_UPDATE_TIMESTAMP",
+    "http_response_code": "HTTP_RESPONSE_CODE",
+    "retry_count": "RETRY_COUNT",
+}
+
+
+def _escape_like(value):
+    """LIKE検索用にワイルドカード文字(\\, %, _)をエスケープする
+
+    Args:
+        value (str): エスケープ対象の値
+
+    Returns:
+        str: エスケープ後の値（呼び出し側でLIKE句に`ESCAPE '\\\\'`の指定が必要）
+    """
+    return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
+def notification_job_list(organization_id, workspace_id, page_size=100, current_page=1,
+                          id=None, notification_status=None, func_id=None, destination_id=None,
+                          destination_name=None, destination_kind=None,
+                          http_response_code=None, http_response_body=None, retry_count=None,
+                          from_date=None, to_date=None,
+                          notification_from_date=None, notification_to_date=None,
+                          last_update_from_date=None, last_update_to_date=None,
+                          sort_key='create_timestamp', sort_order='desc'):
     """Get notification job list
 
     Args:
@@ -494,11 +528,23 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
         workspace_id (str): workspace_id
         page_size (int): records per page (default: 100)
         current_page (int): current page number (default: 1)
+        id (str): filter by notification ID
         notification_status (str): filter by notification status
         func_id (str): filter by function ID
         destination_id (str): filter by destination ID
-        from_date (str): filter by date range (from)
-        to_date (str): filter by date range (to)
+        destination_name (str): filter by destination name (partial match)
+        destination_kind (str): filter by destination kind
+        http_response_code (int): filter by HTTP response code
+        http_response_body (str): filter by HTTP response body (partial match)
+        retry_count (int): filter by retry count
+        from_date (str): filter by create timestamp range (from)
+        to_date (str): filter by create timestamp range (to)
+        notification_from_date (str): filter by notification timestamp range (from)
+        notification_to_date (str): filter by notification timestamp range (to)
+        last_update_from_date (str): filter by last update timestamp range (from)
+        last_update_to_date (str): filter by last update timestamp range (to)
+        sort_key (str): field to sort by (default: create_timestamp)
+        sort_order (str): sort order, "asc" or "desc" (default: desc)
 
     Returns:
         dict: list of notification job records with pagination info
@@ -506,6 +552,10 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
     # Build WHERE clause based on filters
     where_clauses = []
     parameters = {}
+
+    if id:
+        where_clauses.append("NOTIFICATION_ID = %(id)s")
+        parameters["id"] = id
 
     if notification_status:
         where_clauses.append("NOTIFICATION_STATUS = %(notification_status)s")
@@ -519,6 +569,26 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
         where_clauses.append("DESTINATION_ID = %(destination_id)s")
         parameters["destination_id"] = destination_id
 
+    if destination_name:
+        where_clauses.append("DESTINATION_NAME LIKE %(destination_name)s ESCAPE '\\\\'")
+        parameters["destination_name"] = f"%{_escape_like(destination_name)}%"
+
+    if destination_kind:
+        where_clauses.append("DESTINATION_KIND = %(destination_kind)s")
+        parameters["destination_kind"] = destination_kind
+
+    if http_response_code is not None:
+        where_clauses.append("HTTP_RESPONSE_CODE = %(http_response_code)s")
+        parameters["http_response_code"] = http_response_code
+
+    if http_response_body:
+        where_clauses.append("HTTP_RESPONSE_BODY LIKE %(http_response_body)s ESCAPE '\\\\'")
+        parameters["http_response_body"] = f"%{_escape_like(http_response_body)}%"
+
+    if retry_count is not None:
+        where_clauses.append("RETRY_COUNT = %(retry_count)s")
+        parameters["retry_count"] = retry_count
+
     if from_date:
         where_clauses.append("CREATE_TIMESTAMP >= %(from_date)s")
         parameters["from_date"] = from_date
@@ -527,7 +597,27 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
         where_clauses.append("CREATE_TIMESTAMP <= %(to_date)s")
         parameters["to_date"] = to_date
 
+    if notification_from_date:
+        where_clauses.append("NOTIFICATION_TIMESTAMP >= %(notification_from_date)s")
+        parameters["notification_from_date"] = notification_from_date
+
+    if notification_to_date:
+        where_clauses.append("NOTIFICATION_TIMESTAMP <= %(notification_to_date)s")
+        parameters["notification_to_date"] = notification_to_date
+
+    if last_update_from_date:
+        where_clauses.append("LAST_UPDATE_TIMESTAMP >= %(last_update_from_date)s")
+        parameters["last_update_from_date"] = last_update_from_date
+
+    if last_update_to_date:
+        where_clauses.append("LAST_UPDATE_TIMESTAMP <= %(last_update_to_date)s")
+        parameters["last_update_to_date"] = last_update_to_date
+
     where_clause = " WHERE " + " AND ".join(where_clauses) if where_clauses else ""
+
+    # ソート項目・順序は許可リストに無い場合はデフォルトへフォールバックする
+    sort_column = NOTIFICATION_JOB_SORT_COLUMNS.get(sort_key, NOTIFICATION_JOB_SORT_COLUMNS["create_timestamp"])
+    sort_direction = "ASC" if str(sort_order).lower() == "asc" else "DESC"
 
     # page_sizeが100以上の場合、100で固定する。
     if page_size > 100:
@@ -546,7 +636,12 @@ def notification_job_list(organization_id, workspace_id, page_size=100, current_
             parameters["offset"] = offset
 
             # Get data with pagination
-            list_query = queries_bl_notification.SQL_QUERY_NOTIFICATION_MESSAGES + where_clause + " ORDER BY CREATE_TIMESTAMP DESC LIMIT %(limit)s OFFSET %(offset)s"
+            # 同値での並び順がページをまたいで安定するよう、一意なNOTIFICATION_IDをタイブレークに追加する
+            tie_breaker = "" if sort_column == "NOTIFICATION_ID" else ", NOTIFICATION_ID ASC"
+            list_query = (
+                queries_bl_notification.SQL_QUERY_NOTIFICATION_MESSAGES + where_clause
+                + f" ORDER BY {sort_column} {sort_direction}{tie_breaker} LIMIT %(limit)s OFFSET %(offset)s"
+            )
             cursor.execute(list_query, parameters)
             results = cursor.fetchall()
 
@@ -570,18 +665,21 @@ def notification_job_rowset(row):
     Returns:
         dict: formatted notification job data
     """
+    func_informations = json.loads(row["FUNC_INFORMATIONS"]) if row["FUNC_INFORMATIONS"] else None
+
     row_set = {
         "id": row["NOTIFICATION_ID"],
         "destination_id": row["DESTINATION_ID"],
         "destination_name": row["DESTINATION_NAME"],
         "destination_kind": row["DESTINATION_KIND"],
         "func_id": row["FUNC_ID"],
-        "func_informations": json.loads(row["FUNC_INFORMATIONS"]) if row["FUNC_INFORMATIONS"] else None,
+        "func_informations": func_informations,
         "message_informations": json.loads(row["MESSAGE_INFORMATIONS"]) if row["MESSAGE_INFORMATIONS"] else None,
         "notification_status": row["NOTIFICATION_STATUS"],
         "notification_timestamp": common.datetime_to_str(row["NOTIFICATION_TIMESTAMP"]) if row["NOTIFICATION_TIMESTAMP"] else None,
         "http_response_code": row["HTTP_RESPONSE_CODE"],
         "http_response_body": row["HTTP_RESPONSE_BODY"],
+        "servicenow_method": servicenow_method(row["DESTINATION_KIND"], func_informations),
         "enable_retry": True if row["ENABLE_RETRY"] == 1 else False,
         "retry_count_limit": row["RETRY_COUNT_LIMIT"],
         "retry_count": row["RETRY_COUNT"],
@@ -592,3 +690,23 @@ def notification_job_rowset(row):
     }
 
     return row_set
+
+
+def servicenow_method(destination_kind, func_informations):
+    """ServiceNow宛通知の送信方式(POST/PATCH)を判定する
+
+    func_informationsの予約キー _servicenow_sys_id の有無により、
+    新規登録(POST)か更新(PATCH)かが一意に決まることを利用した導出値。
+    ServiceNow以外の通知方式では対象外のためNoneを返す。
+
+    Args:
+        destination_kind (str): 通知方式
+        func_informations (dict): 機能詳細情報
+
+    Returns:
+        str | None: "POST" / "PATCH" / None
+    """
+    if destination_kind != const.DESTINATION_KIND_SERVICENOW:
+        return None
+
+    return "PATCH" if (func_informations or {}).get("_servicenow_sys_id") else "POST"
