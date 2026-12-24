@@ -28,6 +28,7 @@ import json
 import base64
 import ssl
 import smtplib
+import re
 from urllib.parse import urlparse
 from email.message import EmailMessage
 from email.utils import formatdate, formataddr, make_msgid
@@ -104,6 +105,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                 # 通知先・通知メッセージを取得する/ Get notification destination/notification message
                 destination_informations = json.loads(encrypt.decrypt_str(row['DESTINATION_INFORMATIONS']))
                 message_infomations = json.loads(row['MESSAGE_INFORMATIONS'])
+                func_informations = json.loads(row['FUNC_INFORMATIONS']) if row['FUNC_INFORMATIONS'] else {}
 
                 if row['DESTINATION_KIND'] == const.DESTINATION_KIND_TEAMS_WF:
                     # Teams workflow へのメッセージ送信 / Send messages to Teams workflow
@@ -121,7 +123,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                     notification_result = self.__send_message_mail(destination_informations, message_infomations)
 
                 if row['DESTINATION_KIND'] == const.DESTINATION_KIND_SERVICENOW:
-                    notification_result = self.__send_message_servicenow(destination_informations, message_infomations)
+                    notification_result = self.__send_message_servicenow(destination_informations, message_infomations, func_informations)
 
                 with conn.cursor() as cursor:
                     # 送信結果を書き込む / Write the transmission result
@@ -130,6 +132,11 @@ class NotificationJobExecutor(BaseJobExecutor):
                         {
                             "notification_id": notification_id,
                             "notification_status": notification_result["status"],
+                            "notification_timestamp": (
+                                datetime.datetime.now()
+                                if notification_result["status"] == const.NOTIFICATION_STATUS_SUCCESSFUL
+                                else None
+                            ),
                             "last_update_user": job_manager_const.SYSTEM_USER_ID,
                             "http_response_code": notification_result["http_response_code"],
                             "http_response_body": notification_result["http_response_body"],
@@ -153,6 +160,7 @@ class NotificationJobExecutor(BaseJobExecutor):
         queue_list = []
         destination_informations_list = []
         message_infomations_list = []
+        func_informations_list = []
         notification_results = []
         retry_informations = []
 
@@ -178,6 +186,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                         queue_list.append(queue)
                         destination_informations_list.append(json.loads(encrypt.decrypt_str(row['DESTINATION_INFORMATIONS'])))
                         message_infomations_list.append(json.loads(row['MESSAGE_INFORMATIONS']))
+                        func_informations_list.append(json.loads(row['FUNC_INFORMATIONS']) if row['FUNC_INFORMATIONS'] else {})
                         notification_results.append(
                             {
                                 "status": const.NOTIFICATION_STATUS_FAILED,
@@ -219,6 +228,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                         queue_list,
                         destination_informations_list,
                         message_infomations_list,
+                        func_informations_list,
                         retry_informations,
                     )
 
@@ -260,6 +270,11 @@ class NotificationJobExecutor(BaseJobExecutor):
                         {
                             "notification_id": queue["PROCESS_EXEC_ID"],
                             "notification_status": result["status"],
+                            "notification_timestamp": (
+                                datetime.datetime.now()
+                                if result["status"] == const.NOTIFICATION_STATUS_SUCCESSFUL
+                                else None
+                            ),
                             "last_update_user": job_manager_const.SYSTEM_USER_ID,
                             "http_response_code": result["http_response_code"],
                             "http_response_body": result["http_response_body"],
@@ -481,12 +496,16 @@ class NotificationJobExecutor(BaseJobExecutor):
 
         return notification_result
 
-    def __send_message_servicenow(self, destination_informations, message_infomations):
+    def __send_message_servicenow(self, destination_informations, message_infomations, func_informations):
         """ServiceNowへの送信 / Send to ServiceNow
+
+        func_informationsに予約キー _servicenow_sys_id が指定されている場合はレコード更新（PATCH）、
+        指定がない場合は新規登録（POST）を行う
 
         Args:
             destination_informations (dict): 通知先 / Notification destination
             message_infomations (dict): 通知メッセージ / notification message
+            func_informations (dict): 機能詳細情報。予約キー _servicenow_sys_id（更新対象のsys_id）を指定するとPATCHになる
 
         Returns:
             dict: 処理結果(status), http_response_code, http_response_body
@@ -496,15 +515,27 @@ class NotificationJobExecutor(BaseJobExecutor):
             "http_response_code": None,
             "http_response_body": None
         }
+
+        sys_id = (func_informations or {}).get('_servicenow_sys_id')
+
         for destination_information in destination_informations:
             resp_webhook_text = None
             try:
-                allowed, reason = validation.is_webhook_host_allowed(urlparse(destination_information['table_api_url']).hostname)
-                if not allowed:
-                    raise Exception(f"destination host not allowed ({reason}): {destination_information['table_api_url']}")
+                table_api_url = destination_information['table_api_url']
+                if sys_id:
+                    table_api_url = self.__build_servicenow_update_url(table_api_url, sys_id)
+                elif self.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.search(table_api_url):
+                    # sys_id未指定(新規登録/POST)で、URLに{{ sys_id }}プレースホルダーが
+                    # 残ったまま送信されるのを防ぐ
+                    raise Exception(f"unresolved sys_id placeholder in table_api_url: {table_api_url}")
 
-                response = requests.post(
-                    destination_information['table_api_url'],
+                allowed, reason = validation.is_webhook_host_allowed(urlparse(table_api_url).hostname)
+                if not allowed:
+                    raise Exception(f"destination host not allowed ({reason}): {table_api_url}")
+
+                request_func = requests.patch if sys_id else requests.post
+                response = request_func(
+                    table_api_url,
                     json=json.loads(message_infomations.get("message", "{}")),
                     headers={"Content-type": "application/json", "Accept": "application/json"},
                     auth=(destination_information['servicenow_user'], destination_information['servicenow_password']),
@@ -530,13 +561,54 @@ class NotificationJobExecutor(BaseJobExecutor):
 
         return notification_result
 
+    # ServiceNow更新先URLのsys_id置換用プレースホルダー（例: {{ sys_id }}）
+    __SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*sys_id\s*\}\}")
+
+    # ServiceNowのsys_id形式（32桁の16進数）。URLへの連結・置換前に形式チェックし、
+    # "../"等を含む値によるパス・クエリの書き換えを防ぐ
+    __SERVICENOW_SYS_ID_PATTERN = re.compile(r"^[0-9a-fA-F]{32}$")
+
+    @classmethod
+    def __build_servicenow_update_url(cls, table_api_url: str, sys_id: str) -> str:
+        """ServiceNow更新（PATCH）用のURLを作成する
+
+        table_api_urlに{{ sys_id }}形式のプレースホルダーがあればsys_idに置換する
+        プレースホルダーがない場合は、クエリ文字列を除いたパス部分の末尾にsys_idを追加する
+        （クエリ文字列がある場合は、sys_id付与後に後ろへ付け直す）
+
+        Args:
+            table_api_url (str): 通知先のURL（例: https://xxx.service-now.com/api/now/table/incident、または .../incident/{{ sys_id }}）
+            sys_id (str): 更新対象のsys_id
+
+        Raises:
+            ValueError: sys_idがServiceNowのsys_id形式（32桁の16進数）でない場合
+
+        Returns:
+            str: 更新（PATCH）用のURL
+        """
+        if not cls.__SERVICENOW_SYS_ID_PATTERN.match(sys_id):
+            raise ValueError(f"invalid servicenow sys_id format: {sys_id}")
+
+        replaced_url, replaced_count = cls.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.subn(lambda m: sys_id, table_api_url)
+        if replaced_count > 0:
+            return replaced_url
+
+        base_url, separator, query = table_api_url.partition('?')
+        return f"{base_url.rstrip('/')}/{sys_id}{separator}{query}"
+
     def __send_message_servicenow_batch(
         self,
         queue_list: list[dict],
         destination_informations_list: list[list[dict]],
         message_infomations_list: list[dict],
+        func_informations_list: list[dict],
         retry_informations: list[dict],
     ):
+        """ServiceNowへの送信をbatch APIでまとめて送信する
+
+        各通知のfunc_informationsの予約キー _servicenow_sys_id の有無により、
+        1件ごとに新規登録（POST）か更新（PATCH）かを判定してURL・メソッドを組み立てる
+        """
         notification_results = [
             {
                 "status": const.NOTIFICATION_STATUS_FAILED,
@@ -565,17 +637,13 @@ class NotificationJobExecutor(BaseJobExecutor):
             max_workers, thread_name_prefix=threading.current_thread().name
         ) as executor:
             for destination_information in destination_informations_list[0]:
-                # ServiceNow API path
-                table_api_path = self.__get_relative_url(
-                    destination_information["table_api_url"]
-                )
                 for indexed_queue_list in indexed_chunks:
                     executor.submit(
                         NotificationJobExecutor.__send_message_servicenow_batch_chunk,
                         indexed_queue_list,
                         destination_information,
                         message_infomations_list,
-                        table_api_path,
+                        func_informations_list,
                         self.job_config["extra_config"]["servicenow_connetion_timeout"],
                         self.job_config["extra_config"][
                             "servicenow_batch_read_timeout"
@@ -590,35 +658,54 @@ class NotificationJobExecutor(BaseJobExecutor):
         indexed_queue_list: Iterable[tuple[int, dict]],
         destination_information: dict[str, str],
         message_infomations_list: list[dict],
-        table_api_path: str,
+        func_informations_list: list[dict],
         servicenow_connetion_timeout: float,
         servicenow_batch_read_timeout: float,
         notification_results: list[dict],
     ):
         try:
             process_exec_id = None
-            # batch送信用のbodyを作成する
-            rest_requests: dict[str, tuple[int, dict]] = {
-                queue["PROCESS_EXEC_ID"]: (
+            # batch送信用のbodyを作成する（sys_idの有無により1件ずつURL・メソッドを決定する）
+            rest_requests: dict[str, tuple[int, dict]] = {}
+            for index, queue in indexed_queue_list:
+                process_exec_id = queue["PROCESS_EXEC_ID"]
+
+                sys_id = (func_informations_list[index] or {}).get('_servicenow_sys_id')
+                if sys_id:
+                    method = "PATCH"
+                    table_api_path = NotificationJobExecutor.__get_relative_url(
+                        NotificationJobExecutor.__build_servicenow_update_url(
+                            destination_information['table_api_url'], sys_id
+                        )
+                    )
+                else:
+                    method = "POST"
+                    if NotificationJobExecutor.__SERVICENOW_SYS_ID_PLACEHOLDER_PATTERN.search(destination_information['table_api_url']):
+                        # sys_id未指定(新規登録/POST)で、URLに{{ sys_id }}プレースホルダーが
+                        # 残ったまま送信されるのを防ぐ
+                        raise Exception(f"unresolved sys_id placeholder in table_api_url: {destination_information['table_api_url']}")
+                    table_api_path = NotificationJobExecutor.__get_relative_url(
+                        destination_information['table_api_url']
+                    )
+
+                rest_requests[process_exec_id] = (
                     index,
                     {
-                        "id": (process_exec_id := queue["PROCESS_EXEC_ID"]),
+                        "id": process_exec_id,
                         "exclude_response_headers": True,
                         "headers": [
                             {"name": "Content-Type", "value": "application/json"},
                             {"name": "Accept", "value": "application/json"},
                         ],
                         "url": table_api_path,
-                        "method": "POST",
+                        "method": method,
                         "body": NotificationJobExecutor.__encode_servicenow_batch_body(
                             message_infomations_list[index].get("message", "{}"),
-                            queue["PROCESS_EXEC_ID"],
+                            process_exec_id,
                             notification_results[index],
                         ),
                     },
                 )
-                for index, queue in indexed_queue_list
-            }
         except json.JSONDecodeError as err:
             globals.logger.warning(f'Cannot decode message[id:{process_exec_id}] as JSON: {err}\n-- message --\n{err.doc}\n-- stack trace --\n{traceback.format_exc()}')
             raise
@@ -754,7 +841,8 @@ class NotificationJobExecutor(BaseJobExecutor):
             )
             globals.logger.debug(f"webhook response text\n{resp_webhook_text}")
 
-    def __get_relative_url(self, full_url: str) -> str:
+    @staticmethod
+    def __get_relative_url(full_url: str) -> str:
         """path以降のURLを取得する
 
         Args:
@@ -950,6 +1038,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                             {
                                 "notification_id": self.queue['PROCESS_EXEC_ID'],
                                 "notification_status": const.NOTIFICATION_STATUS_FAILED,
+                                "notification_timestamp": None,
                                 "last_update_user": job_manager_const.SYSTEM_USER_ID,
                                 "http_response_code": None,
                                 "http_response_body": None,
@@ -962,6 +1051,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                                 {
                                     "notification_id": queue['PROCESS_EXEC_ID'],
                                     "notification_status": const.NOTIFICATION_STATUS_FAILED,
+                                    "notification_timestamp": None,
                                     "last_update_user": job_manager_const.SYSTEM_USER_ID,
                                     "http_response_code": None,
                                     "http_response_body": None,
@@ -1022,6 +1112,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                                 {
                                     "notification_id": row['NOTIFICATION_ID'],
                                     "notification_status": const.NOTIFICATION_STATUS_FAILED,
+                                    "notification_timestamp": None,
                                     "last_update_user": job_manager_const.SYSTEM_USER_ID,
                                     "http_response_code": None,
                                     "http_response_body": None,
@@ -1050,6 +1141,7 @@ class NotificationJobExecutor(BaseJobExecutor):
                                     {
                                         "notification_id": row['NOTIFICATION_ID'],
                                         "notification_status": const.NOTIFICATION_STATUS_ABORTED_EXPIRED,
+                                        "notification_timestamp": None,
                                         "last_update_user": job_manager_const.SYSTEM_USER_ID,
                                         "http_response_code": None,
                                         "http_response_body": None,

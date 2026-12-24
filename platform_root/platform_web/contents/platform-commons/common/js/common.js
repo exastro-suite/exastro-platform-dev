@@ -458,6 +458,14 @@ download: function( type, data, fileName = 'noname') {
                 url = URL.createObjectURL( blob );
             } break;
 
+            // CSV
+            case 'csv': {
+                // Excelでの文字化け対策としてBOMを付与する
+                const blob = new Blob([ '﻿' + data ], {'type': 'text/csv'});
+                fileName += '.csv';
+                url = URL.createObjectURL( blob );
+            } break;
+
             // JSON
             case 'json': {
                 const blob = new Blob([ JSON.stringify( data, null, '\t') ], {'type': 'application/json'});

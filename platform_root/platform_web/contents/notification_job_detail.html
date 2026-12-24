@@ -1,0 +1,196 @@
+<!--
+#   Copyright 2026 NEC Corporation
+#
+#   Licensed under the Apache License, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#   Unless required by applicable law or agreed to in writing, software
+#   distributed under the License is distributed on an "AS IS" BASIS,
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#   See the License for the specific language governing permissions and
+#   limitations under the License.
+-->
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="format-detection" content="telephone=no,email=no,address=no">
+        <meta name="theme-color" content="#002B62">
+        <title text-id="000-94022">
+            通知ジョブ詳細 / ジョブ管理 / Exastro Platform
+        </title>
+        <link rel="stylesheet" href="/_/platform-commons/css/platform.css?ver=__BUILD_VERSION__">
+
+        <script type="text/javascript" src="/_/common-auth/js/keycloak.js?ver=__BUILD_VERSION__"></script>
+        <script type="text/javascript" src="/_/common-auth/js/exastro-common-auth-config.js?ver=__BUILD_VERSION__"></script>
+        <script type="text/javascript" src="/_/common-auth/js/exastro-common-auth.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/jquery.js?ver=__BUILD_VERSION__"></script>
+
+        <link rel="stylesheet" href="/_/platform-commons/css/custom_properties.css?ver=__BUILD_VERSION__">
+        <link rel="stylesheet" href="/_/platform-commons/css/common.css?ver=__BUILD_VERSION__">
+        <link rel="stylesheet" href="/_/platform-commons/css/dialog.css?ver=__BUILD_VERSION__">
+
+        <script src="/_/platform-commons/common/js/words.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/common.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/dialog.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/common/js/ui.js?ver=__BUILD_VERSION__"></script>
+
+        <script src="/_/platform-commons/js/platform_common.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/js/uri_conf.js?ver=__BUILD_VERSION__"></script>
+        <script src="/_/platform-commons/js/notification_job_detail.js?ver=__BUILD_VERSION__"></script>
+
+    </head>
+    <body>
+        <div id="container">
+            <div class="containerHeader">
+                <header id="header">
+                    <div class="logo">
+                        <img class="logoImage" src="/_/platform-commons/img/Exastro-logo2-white-rgb.svg?ver=__BUILD_VERSION__" alt="Exastro" style="height:32px; margin:5px 18px;">
+                    </div>
+                    <div class="topicPath">
+                        <ol class="topichPathList" style="visibility:hidden;">
+                        </ol>
+                    </div>
+                    <div class="headerMenu">
+                        <ul class="headerMenuList">
+                            <li class="userInfomation headerMenuItem">
+                            </li>
+                        </ul>
+                    </div>
+                </header>
+            </div>
+            <div class="containerBody">
+                <aside id="menu" class="">
+                    <div class="menuBody">
+                        <nav class="menuNavi">
+                            <ul class="menuList" style="display:none;">
+                            </ul>
+                        </nav>
+                    </div>
+                </aside>
+                <main id="main" style="visibility:hidden;">
+                    <div id="content">
+                        <div class="contentHeader">
+                            <h1 class="contentTitle"><span class="contentTitleInner" text-id="000-94021">通知ジョブ詳細</span></h1>
+                            <p class="contentMenuInfo" text-id="000-94023">通知ジョブの実行内容を確認できます。(読み取り専用)</p>
+                        </div>
+                        <div class="contentBody">
+                            <div class="contentMenu">
+                                <ul class="contentMenuList">
+                                    <li class="contentMenuItem">
+                                        <a class="contentMenuLink tabOpen" href="#dataList" tabindex="-1">
+                                            <span class="inner" text-id="000-80019">詳細</span>
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+                            <section class="section tabOpen" id="dataList">
+                                <div class="sectionBody">
+                                    <div id="MT" class="tableContainer viewTable">
+                                        <div class="tableHeader">
+                                            <div class="operationMenu">
+                                                <ul class="operationMenuList operationMenuMain">
+                                                    <li class="operationMenuItem">
+                                                        <button id="button_back_to_list" data-action="normal" class="itaButton button" style="width:120px;">
+                                                            <span class="inner"><span text-id="000-94024">一覧へ戻る</span></span>
+                                                        </button>
+                                                    </li>
+                                                </ul>
+                                            </div>
+                                        </div>
+                                        <div class="tableBody">
+                                            <table class="table" width="100%">
+                                                <thead class="thead">
+                                                    <tr class="tHeadTr tr">
+                                                        <th data-id="c1" class="tHeadTh popup th" rowspan="1" colspan="1" title="項目名" attr-text-id="title=000-80020" width="250px;"><div class="ci" text-id="000-80020">項目名</div></th>
+                                                        <th data-id="c2" class="tHeadTh popup th" rowspan="1" colspan="1" title="設定値" attr-text-id="title=000-80021"><div class="ci" text-id="000-80021">設定値</div></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="tbody">
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94025">通知ID</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_notification_id"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94009">宛先ID</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_destination_id"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94010">宛先名</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_destination_name"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94011">通知方式</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_destination_kind"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94012">Func ID</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_func_id"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94008">ステータス</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_notification_status"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94013">送信日時</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_notification_timestamp"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr" id="row_servicenow_method" style="display:none;">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94037">ServiceNow送信方式</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_servicenow_method"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94027">Func情報</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap noMaxWidth"><pre id="form_func_informations" style="margin:0; white-space:pre-wrap;"></pre></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94028">通知メッセージ内容</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap noMaxWidth"><pre id="form_message_informations" style="margin:0; white-space:pre-wrap;"></pre></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94014">HTTPレスポンスコード</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_http_response_code"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94026">HTTPレスポンスボディ</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap noMaxWidth"><pre id="form_http_response_body" style="margin:0; white-space:pre-wrap;"></pre></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94030">リトライ有効</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap">
+                                                            <span class="icon icon-check" id="form_enable_retry" style="display:none;"></span>
+                                                        </div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94031">リトライ回数</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_retry_count"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94032">リトライ上限</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_retry_count_limit"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94016">登録日時</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_create_timestamp"></div></td>
+                                                    </tr>
+                                                    <tr class="tBodyTr tr">
+                                                        <th class="tBodyTh th"><div class="ci" style="text-align: left;" text-id="000-94029">更新日時</div></th>
+                                                        <td class="tBodyTd td"><div class="ci textOverWrap" id="form_last_update_timestamp"></div></td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </main>
+            </div>
+            <div class="containerLoading"></div>
+        </div>
+    </body>
+</html>

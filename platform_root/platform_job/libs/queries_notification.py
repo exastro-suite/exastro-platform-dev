@@ -19,6 +19,7 @@ SELECT * FROM T_NOTIFICATION_MESSAGE WHERE NOTIFICATION_ID = %(notification_id)s
 SQL_UPDATE_STATUS_NOTIFICATION_MESSAGE = """
 UPDATE T_NOTIFICATION_MESSAGE
     SET NOTIFICATION_STATUS     =   %(notification_status)s
+    ,   NOTIFICATION_TIMESTAMP  =   %(notification_timestamp)s
     ,   LAST_UPDATE_USER        =   %(last_update_user)s
     ,   HTTP_RESPONSE_CODE      =   %(http_response_code)s
     ,   HTTP_RESPONSE_BODY      =   %(http_response_body)s
@@ -29,6 +30,7 @@ UPDATE T_NOTIFICATION_MESSAGE
 SQL_UPDATE_STATUS_NOTIFICATION_MESSAGE_WITH_RETRY = """
 UPDATE T_NOTIFICATION_MESSAGE
     SET NOTIFICATION_STATUS     =   %(notification_status)s
+    ,   NOTIFICATION_TIMESTAMP  =   %(notification_timestamp)s
     ,   LAST_UPDATE_USER        =   %(last_update_user)s
     ,   HTTP_RESPONSE_CODE      =   %(http_response_code)s
     ,   HTTP_RESPONSE_BODY      =   %(http_response_body)s

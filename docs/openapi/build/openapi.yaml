@@ -2665,6 +2665,11 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - name: id
+          in: query
+          description: Filter by notification ID
+          schema:
+            type: string
         - name: notification_status
           in: query
           description: Filter by notification status
@@ -2685,18 +2690,98 @@ paths:
           description: Filter by destination ID
           schema:
             type: string
+        - name: destination_name
+          in: query
+          description: Filter by destination name (partial match)
+          schema:
+            type: string
+        - name: destination_kind
+          in: query
+          description: Filter by destination kind
+          schema:
+            type: string
+            enum:
+              - Mail
+              - Teams_WF
+              - Teams
+              - Webhook
+              - ServiceNow
+        - name: http_response_code
+          in: query
+          description: Filter by HTTP response code
+          schema:
+            type: integer
+        - name: http_response_body
+          in: query
+          description: Filter by HTTP response body (partial match)
+          schema:
+            type: string
+        - name: retry_count
+          in: query
+          description: Filter by retry count
+          schema:
+            type: integer
         - name: from_date
           in: query
-          description: Filter by date range (from)
+          description: Filter by create timestamp range (from)
           schema:
             type: string
             format: date-time
         - name: to_date
           in: query
-          description: Filter by date range (to)
+          description: Filter by create timestamp range (to)
           schema:
             type: string
             format: date-time
+        - name: notification_from_date
+          in: query
+          description: Filter by notification timestamp range (from)
+          schema:
+            type: string
+            format: date-time
+        - name: notification_to_date
+          in: query
+          description: Filter by notification timestamp range (to)
+          schema:
+            type: string
+            format: date-time
+        - name: last_update_from_date
+          in: query
+          description: Filter by last update timestamp range (from)
+          schema:
+            type: string
+            format: date-time
+        - name: last_update_to_date
+          in: query
+          description: Filter by last update timestamp range (to)
+          schema:
+            type: string
+            format: date-time
+        - name: sort_key
+          in: query
+          description: 'Field to sort by (default: create_timestamp)'
+          schema:
+            type: string
+            enum:
+              - id
+              - destination_name
+              - destination_kind
+              - notification_status
+              - create_timestamp
+              - notification_timestamp
+              - last_update_timestamp
+              - http_response_code
+              - retry_count
+            default: create_timestamp
+        - name: sort_order
+          in: query
+          description: 'Sort order (default: desc)'
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: desc
       responses:
         '200':
           description: A successful response.
@@ -2812,6 +2897,13 @@ paths:
                           http_response_body:
                             type: string
                             description: HTTP response body
+                            nullable: true
+                          servicenow_method:
+                            type: string
+                            enum:
+                              - POST
+                              - PATCH
+                            description: HTTP method used for the ServiceNow request (derived from func_informations._servicenow_sys_id). Only set when destination_kind is ServiceNow.
                             nullable: true
                           enable_retry:
                             type: boolean
@@ -7010,6 +7102,13 @@ paths:
                             type: string
                             description: HTTP response body
                             nullable: true
+                          servicenow_method:
+                            type: string
+                            enum:
+                              - POST
+                              - PATCH
+                            description: HTTP method used for the ServiceNow request (derived from func_informations._servicenow_sys_id). Only set when destination_kind is ServiceNow.
+                            nullable: true
                           enable_retry:
                             type: boolean
                             description: Whether retry is enabled
@@ -8321,7 +8420,7 @@ components:
             - Teams_WF
             - Webhook
             - ServiceNow
-          description: Select destination kind from Mail/Teams_WF/Webhook
+          description: Select destination kind from Mail/Teams_WF/Webhook/ServiceNow
         conditions:
           $ref: '#/components/schemas/settingsDestinationConditions'
         destination_informations:
