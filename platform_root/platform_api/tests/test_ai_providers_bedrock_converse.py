@@ -235,16 +235,20 @@ def test_convert_messages_sanitizes_tool_use_name(connexion_client, name, expect
 
 
 def test_convert_messages_tool_result_blocks_and_empty(connexion_client):
-    """tool_resultのcontentがブロック配列でも変換でき、空の場合も空文字のtextで返す"""
+    """tool_resultのcontentがブロック配列でも変換でき、空の場合は空白1文字のtextで返す(空のリスト・空文字にはしない)"""
     messages = [{"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "結果"}]},
         {"type": "tool_result", "tool_use_id": "t2", "content": ""},
         {"type": "tool_result", "tool_use_id": "t3"},
+        {"type": "tool_result", "tool_use_id": "t4", "content": []},
+        {"type": "tool_result", "tool_use_id": "t5", "content": [{"type": "text", "text": ""}]},
     ]}]
     assert bedrock_converse.convert_messages(messages) == [{"role": "user", "content": [
         {"toolResult": {"toolUseId": "t1", "content": [{"text": "結果"}]}},
-        {"toolResult": {"toolUseId": "t2", "content": [{"text": ""}]}},
-        {"toolResult": {"toolUseId": "t3", "content": [{"text": ""}]}},
+        {"toolResult": {"toolUseId": "t2", "content": [{"text": " "}]}},
+        {"toolResult": {"toolUseId": "t3", "content": [{"text": " "}]}},
+        {"toolResult": {"toolUseId": "t4", "content": [{"text": " "}]}},
+        {"toolResult": {"toolUseId": "t5", "content": [{"text": " "}]}},
     ]}]
 
 

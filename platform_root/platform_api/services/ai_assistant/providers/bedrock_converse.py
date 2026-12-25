@@ -415,14 +415,20 @@ def repair_tool_name(name: str, known_tool_names: Optional[set]) -> str:
 def _convert_tool_result(block: dict, unsupported_block_types: frozenset = frozenset(), is_history: bool = False) -> dict:
     content = block.get("content")
     if isinstance(content, str):
-        inner = [{"text": content}]
+        inner = [{"text": content}] if content else []
     elif isinstance(content, list):
         inner = [b for b in (_convert_block(c, unsupported_block_types, is_history) for c in content) if b]
     else:
         inner = []
 
+    # 結果が空の場合も、contentを空のリストにはできない(実機の6モデルで、すべてValidationExceptionになる)。
+    # 空文字のtextは、tool_resultのcontent内では6モデルで受け付けられたが、モデルによっては拒否される可能性があるため、
+    # 受け付けられることを確認済みの空白1文字にする(会話の本文のtextブロックでは、空文字は拒否される)
+    # Even when the result is empty, content cannot be an empty list (all 6 models tested returned a ValidationException).
+    # An empty text inside tool_result content was accepted by those 6 models, but some model may reject it,
+    # so a single space (confirmed to be accepted) is used instead (an empty text is rejected as a message body block).
     if not inner:
-        inner = [{"text": ""}]
+        inner = [{"text": " "}]
 
     tool_result = {"toolUseId": block["tool_use_id"], "content": inner}
     if block.get("is_error"):
