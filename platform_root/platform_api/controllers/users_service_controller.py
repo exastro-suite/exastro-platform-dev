@@ -15,7 +15,6 @@
 import connexion
 import json
 import inspect
-import os
 
 from common_library.common import common, api_keycloak_tokens, api_keycloak_users, api_keycloak_roles
 from common_library.common import validation
@@ -37,13 +36,11 @@ from services.users.ai_credential_service import (
 from services.ai_assistant.model_service import (
     get_model_service,
 )
+from services.ai_assistant.providers import registry
 from services.users.ai_preference_service import (
     get_ai_preference_service,
     get_current_ai_service_service,
 )
-# settings(type: password以外の項目をGET /credentialsで値付きで返すために使用
-# Used to return values (for non-password-type fields) in GET /credentials
-from controllers.ai_assistant_service_controller import AVAILABLE_AI_SERVICES
 
 # AIアシスタント機能(ai_assistant driver)が有効な組織のみモデル一覧・ai-preferenceのAPIを許可するデコレータ
 # Decorator that only allows the models-list / ai-preference APIs for organizations with the ai_assistant driver enabled
@@ -54,27 +51,6 @@ require_ai_assistant_driver = organization_options.require_ita_driver(
 )
 
 MSG_FUNCTION_ID = "25"
-
-
-def _is_valid_bedrock_cache_api_key(api_key):
-    """bedrock-cacheのcredential_data.apiKeyが、idTokenを含む有効なキャッシュファイルJSON文字列かを確認する
-    Verify that credential_data.apiKey for bedrock-cache is a valid cache-file JSON string containing idToken
-
-    Args:
-        api_key: credential_data.get("apiKey")の値
-
-    Returns:
-        boolean
-    """
-    if not isinstance(api_key, str) or not api_key:
-        return False
-
-    try:
-        parsed = json.loads(api_key)
-    except (TypeError, ValueError):
-        return False
-
-    return isinstance(parsed, dict) and "idToken" in parsed
 
 
 def _visible_credential_data(credential_type, credential_data):
@@ -90,14 +66,8 @@ def _visible_credential_data(credential_type, credential_data):
     Returns:
         dict: 非passwordタイプの項目のみを含むdict
     """
-    settings = next(
-        (
-            service.get("settings", {})
-            for service in AVAILABLE_AI_SERVICES
-            if service.get("ai_service_id") == credential_type
-        ),
-        {},
-    )
+    spec = registry.get_spec(credential_type)
+    settings = spec.settings if spec else {}
 
     # settingsに定義が無いキーは安全側でマスクする(明示的にtype!=passwordと分かる項目のみ値を返す)
     # Keys not defined in settings are masked by default (only return values for entries explicitly not type: password)
@@ -109,8 +79,8 @@ def _visible_credential_data(credential_type, credential_data):
 
 
 def _get_ai_service_name(ai_service_id):
-    """AVAILABLE_AI_SERVICESからai_service_nameを取得する(見つからない場合はNone)
-    Look up ai_service_name from AVAILABLE_AI_SERVICES (None if not found)
+    """AIサービスの定義(registry)からai_service_nameを取得する(見つからない場合はNone)
+    Look up ai_service_name from the AI service definitions (registry) (None if not found)
 
     Args:
         ai_service_id: AIサービスID
@@ -118,14 +88,22 @@ def _get_ai_service_name(ai_service_id):
     Returns:
         str | None
     """
-    return next(
-        (
-            service.get("ai_service_name")
-            for service in AVAILABLE_AI_SERVICES
-            if service.get("ai_service_id") == ai_service_id
-        ),
-        None,
-    )
+    spec = registry.get_spec(ai_service_id)
+    return spec.name if spec else None
+
+
+def _raise_if_invalid_credential_data(spec, credential_data):
+    """AIサービス固有の入力チェックを行い、不正な場合はBadRequestExceptionを送出する
+    Run the service-specific input check and raise BadRequestException if invalid
+
+    Args:
+        spec: AIサービスの定義(ProviderSpec)
+        credential_data: Credentialデータ
+    """
+    error = spec.validate_credential_data(credential_data)
+    if error:
+        message = multi_lang.get_text(error.message_id, error.default_message)
+        raise common.BadRequestException(message_id=error.message_id, message=message)
 
 
 @common.platform_exception_handler
@@ -728,32 +706,14 @@ def register_credential(body, organization_id, credential_type):
         )
         raise common.BadRequestException(message_id=message_id, message=message)
 
-    # bedrock-cache の特別処理
-    if credential_type == "bedrock-cache":
-        # apiKeyにログインキャッシュファイルの内容(JSON文字列)が渡されているか確認
-        # Verify that apiKey contains the login cache file content (a JSON string)
-        if not _is_valid_bedrock_cache_api_key(credential_data.get("apiKey")):
-            message_id = "400-25009"
-            message = multi_lang.get_text(
-                message_id,
-                "bedrock-cacheのapiKeyには、idTokenを含むキャッシュファイル全体のJSON文字列を指定してください。"
-                "~/.aws/login/cache/*.json ファイルの内容全体を、そのままapiKeyの値として渡してください。"
-            )
-            raise common.BadRequestException(message_id=message_id, message=message)
+    # AIサービス固有の入力チェック(bedrock-cacheのapiKey形式、bedrockのregion必須 など)
+    # Service-specific input check (apiKey format for bedrock-cache, region required for bedrock, etc.)
+    spec = registry.get_spec(credential_type)
+    if spec:
+        _raise_if_invalid_credential_data(spec, credential_data)
 
-        if not notes:
-            notes = "AWS Login Cache (automatic token refresh)"
-
-    # bedrock(手動Credential)の特別処理: regionはフォールバックのデフォルト値を持たないため必須とする
-    # bedrock (manual credential) special handling: region has no fallback default, so it is required
-    elif credential_type == "bedrock":
-        if not credential_data.get("region"):
-            message_id = "400-25016"
-            message = multi_lang.get_text(
-                message_id,
-                "bedrockはcredential_data.regionの指定が必須です。"
-            )
-            raise common.BadRequestException(message_id=message_id, message=message)
+        if not notes and spec.default_notes:
+            notes = spec.default_notes
 
     try:
         service = get_ai_credential_service()
@@ -985,27 +945,11 @@ def update_credential(body, organization_id, credential_type):
         )
         raise common.BadRequestException(message_id=message_id, message=message)
 
-    # bedrock-cache の特別処理
-    if credential_type == "bedrock-cache":
-        if not _is_valid_bedrock_cache_api_key(credential_data.get("apiKey")):
-            message_id = "400-25009"
-            message = multi_lang.get_text(
-                message_id,
-                "bedrock-cacheのapiKeyには、idTokenを含むキャッシュファイル全体のJSON文字列を指定してください。"
-                "~/.aws/login/cache/*.json ファイルの内容全体を、そのままapiKeyの値として渡してください。"
-            )
-            raise common.BadRequestException(message_id=message_id, message=message)
-
-    # bedrock(手動Credential)の特別処理: regionはフォールバックのデフォルト値を持たないため必須とする
-    # bedrock (manual credential) special handling: region has no fallback default, so it is required
-    elif credential_type == "bedrock":
-        if not credential_data.get("region"):
-            message_id = "400-25016"
-            message = multi_lang.get_text(
-                message_id,
-                "bedrockはcredential_data.regionの指定が必須です。"
-            )
-            raise common.BadRequestException(message_id=message_id, message=message)
+    # AIサービス固有の入力チェック(bedrock-cacheのapiKey形式、bedrockのregion必須 など)
+    # Service-specific input check (apiKey format for bedrock-cache, region required for bedrock, etc.)
+    spec = registry.get_spec(credential_type)
+    if spec:
+        _raise_if_invalid_credential_data(spec, credential_data)
 
     try:
         service = get_ai_credential_service()
@@ -1106,6 +1050,9 @@ def _verify_by_service(credential_type: str, credential_data: dict) -> dict:
     """
     AIサービスごとのCredential検証
 
+    検証の実処理は、AIサービスごとのプロバイダー(services/ai_assistant/providers)が持つ。
+    プロバイダーが無い(未対応の)AIサービスは、検証失敗(valid: false)として返す。
+
     Args:
         credential_type: AIサービスID
         credential_data: Credentialデータ
@@ -1113,120 +1060,15 @@ def _verify_by_service(credential_type: str, credential_data: dict) -> dict:
     Returns:
         検証結果
     """
-    if credential_type == "bedrock":
-        # AWS Bedrock検証
-        import boto3
-        from botocore.config import Config
-
-        try:
-            # 環境変数からタイムアウト・リトライ設定を読み込み
-            read_timeout = int(os.getenv("AI_ASSISTANT_READ_TIMEOUT", "300"))
-            connect_timeout = int(os.getenv("AI_ASSISTANT_CONNECT_TIMEOUT", "30"))
-            max_attempts = int(os.getenv("AI_ASSISTANT_MAX_ATTEMPTS", "1"))
-
-            session = boto3.Session(
-                aws_access_key_id=credential_data.get("accessKeyId"),
-                aws_secret_access_key=credential_data.get("secretAccessKey"),
-                aws_session_token=credential_data.get("sessionToken"),
-                region_name=credential_data.get("region"),
-            )
-            sts = session.client(
-                "sts",
-                config=Config(
-                    read_timeout=read_timeout,
-                    connect_timeout=connect_timeout,
-                    retries={"max_attempts": max_attempts, "mode": "standard"},
-                ),
-            )
-            identity = sts.get_caller_identity()
-
-            return {
-                "valid": True,
-                "message": "Credential is valid",
-                "account_id": identity.get("Account"),
-                "user_id": identity.get("UserId"),
-            }
-        except Exception as e:
-            return {
-                "valid": False,
-                "message": f"Credential verification failed: {str(e)}",
-            }
-
-    elif credential_type == "bedrock-cache":
-        # AWS Login Cache検証
-        from services.ai_assistant.aws_session_manager import (
-            create_bedrock_session_from_credential_data,
-        )
-
-        try:
-            # apiKeyにネストされたキャッシュファイルJSON文字列を展開する
-            # Unwrap the cache-file JSON string nested under apiKey
-            try:
-                cache_data = json.loads(credential_data.get("apiKey") or "")
-            except (TypeError, ValueError):
-                cache_data = None
-
-            if not isinstance(cache_data, dict):
-                return {
-                    "valid": False,
-                    "message": "apiKey does not contain a valid cache file JSON",
-                }
-
-            # 必要なフィールドが存在するか確認
-            required_fields = ["accessToken", "refreshToken", "idToken"]
-            missing_fields = [f for f in required_fields if f not in cache_data]
-
-            if missing_fields:
-                return {
-                    "valid": False,
-                    "message": f"Missing required fields: {', '.join(missing_fields)}",
-                }
-
-            # AWS Login Cacheセッションを作成して検証
-            region = cache_data.get("region")
-            aws_session = create_bedrock_session_from_credential_data(
-                credential_data=cache_data,
-                region=region,
-            )
-
-            # STSで認証情報を検証
-            sts = aws_session._session.client("sts")
-            identity = sts.get_caller_identity()
-
-            return {
-                "valid": True,
-                "message": "AWS Login Cache credential is valid",
-                "account_id": identity.get("Account"),
-                "user_id": identity.get("UserId"),
-                "arn": identity.get("Arn"),
-            }
-
-        except Exception as e:
-            globals.logger.error(f"AWS Login Cache verification failed: {e}", exc_info=True)
-            return {
-                "valid": False,
-                "message": f"AWS Login Cache verification failed: {str(e)}",
-            }
-
-    elif credential_type == "openai":
-        # OpenAI検証
-        return {
-            "valid": True,
-            "message": "OpenAI verification not implemented yet",
-        }
-
-    elif credential_type == "anthropic":
-        # Anthropic検証
-        return {
-            "valid": True,
-            "message": "Anthropic validation not implemented yet",
-        }
-
-    else:
+    try:
+        provider = registry.create_provider(credential_type, credential_data)
+    except registry.UnsupportedAiServiceError:
         return {
             "valid": False,
             "message": f"Validation not supported for service: {credential_type}",
         }
+
+    return provider.verify().to_dict()
 
 
 @common.platform_exception_handler
@@ -1248,8 +1090,8 @@ def list_models(organization_id, credential_type):
     user_id = r.headers.get("User-id")
 
     try:
-        # Bedrockのみ対応
-        if credential_type not in ["bedrock-cache", "bedrock"]:
+        # AIサービスの定義(registry)にあるもののみ対応
+        if registry.get_spec(credential_type) is None:
             message_id = "400-25010"
             message = multi_lang.get_text(
                 message_id, "モデル一覧の取得に対応していないAIサービスです: {0}", credential_type

@@ -27,7 +27,7 @@ users_service_controller.py の AIアシスタント関連エンドポイント�
 import json
 from unittest import mock
 
-import pymysql
+import pytest
 from botocore.exceptions import ReadTimeoutError
 
 from libs import queries_ai_assistant
@@ -504,7 +504,7 @@ def test_verify_credential_bedrock_cache(connexion_client):
     aws_session._session.client.return_value = sts_client
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.aws_session_manager.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=aws_session):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/users/_current/bedrock-cache/credentials/verify',
@@ -579,7 +579,7 @@ def test_verify_credential_bedrock_cache_exception(connexion_client):
     assert response.status_code == 200, "register bedrock-cache credential"
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.aws_session_manager.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             side_effect=Exception("session creation failed")):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/users/_current/bedrock-cache/credentials/verify',
@@ -741,8 +741,8 @@ def test_list_models_exception(connexion_client):
 def _inference_profile_summaries():
     """list_inference_profilesの模擬レスポンス
 
-    4件のプロファイルを含む。model_service.pyの絞り込みロジック(status、Anthropic以外除外、EOL除外)を
-    通した結果、"profile-claude-current"のみが残るように意図的に設計している。
+    4件のプロファイルを含む。providers/bedrock_invoke.pyの絞り込みロジック(statusがACTIVE、EOL除外)を
+    通した結果、"profile-claude-current"と"profile-nova"が残るように意図的に設計している(プロバイダーでは絞り込まない)。
     """
     return {
         "inferenceProfileSummaries": [
@@ -766,7 +766,7 @@ def _inference_profile_summaries():
                 }],
             },
             {
-                # Anthropic以外は除外
+                # Anthropic以外も除外しない(プロバイダーでは絞り込まない)
                 "inferenceProfileId": "profile-nova",
                 "inferenceProfileName": "Nova Pro",
                 "status": "ACTIVE",
@@ -810,11 +810,11 @@ def _foundation_model_summaries():
 
 
 def test_list_models_bedrock_cache_filters_and_refreshes_token(connexion_client):
-    """bedrock-cache: model_service.pyの実装(boto3呼び出し以降)を実際に通し、
-    ステータス・Anthropic限定・EOLでの絞り込みと、取得後のトークン更新(apiKey上書き)・LAST_USED_AT更新を確認する
+    """bedrock-cache: providers/bedrock_invoke.pyの実装(boto3呼び出し以降)を実際に通し、
+    ステータス・EOLでの絞り込みと、取得後のトークン更新(apiKey上書き)・LAST_USED_AT更新を確認する
 
     boto3自体はモックしないが、create_bedrock_session_from_credential_data(AWSへの実接続が発生する部分)は
-    model_service.py内で使われている名前(model_service.create_bedrock_session_from_credential_data)をモックする。
+    providers/bedrock_invoke.py内で使われている名前(bedrock_invoke.create_bedrock_session_from_credential_data)をモックする。
     それより後段のフィルタリング・整形ロジックは実装をそのまま実行する。
     """
     organization = _setup_org(connexion_client)
@@ -838,7 +838,7 @@ def test_list_models_bedrock_cache_filters_and_refreshes_token(connexion_client)
     fake_aws_session.get_current_token.return_value = new_token
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.model_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_aws_session):
         response = connexion_client.get(
             f'/api/{organization_id}/platform/users/_current/bedrock-cache/models',
@@ -847,8 +847,8 @@ def test_list_models_bedrock_cache_filters_and_refreshes_token(connexion_client)
 
     assert response.status_code == 200, "list bedrock-cache models"
     data = response.json["data"]
-    assert data["count"] == 1, "only the current ACTIVE Anthropic non-EOL profile remains"
-    assert data["models"][0]["id"] == "profile-claude-current"
+    assert data["count"] == 2, "ACTIVE non-EOL profiles remain regardless of the provider"
+    assert [m["id"] for m in data["models"]] == ["profile-claude-current", "profile-nova"]
     assert data["models"][0]["name"] == "Claude (Current)"
     fake_bedrock_client.list_inference_profiles.assert_called_once()
 
@@ -861,7 +861,7 @@ def test_list_models_bedrock_cache_filters_and_refreshes_token(connexion_client)
 
 
 def test_list_models_bedrock_manual_filters(connexion_client):
-    """bedrock(手動Credential): boto3.Sessionをモックし、model_service.pyの絞り込みロジックを実際に通す"""
+    """bedrock(手動Credential): boto3.Sessionをモックし、providers/bedrock_invoke.pyの絞り込みロジックを実際に通す"""
     organization = _setup_org(connexion_client)
     organization_id = organization["organization_id"]
 
@@ -887,13 +887,94 @@ def test_list_models_bedrock_manual_filters(connexion_client):
 
     assert response.status_code == 200, "list bedrock models"
     data = response.json["data"]
-    assert data["count"] == 1
-    assert data["models"][0]["id"] == "profile-claude-current"
+    assert data["count"] == 2
+    assert [m["id"] for m in data["models"]] == ["profile-claude-current", "profile-nova"]
 
     # bedrock(固定トークン)の場合、apiKeyという概念は無いためLAST_USED_ATのみ更新される
     credential = get_ai_credential_service().get_credential(
         organization_id=organization_id, user_id="unittest-user01", credential_type="bedrock")
     assert credential.last_used_at is not None, "last_used_at is updated"
+
+
+def _foundation_model_summaries_with_gpt_oss():
+    """list_foundation_modelsの模擬レスポンス(Claude系のEOL判定用 + OpenAI系のモデル)
+
+    OpenAI系は、出すもの(ON_DEMANDでACTIVEなもの。gpt-oss-20b / 120b / safeguard / 他のモデル)と、
+    出さないもの(ON_DEMANDでない / ACTIVEでない)を含む。
+    """
+    def openai_model(model_id, name, inference_types=("ON_DEMAND",), lifecycle="ACTIVE"):
+        return {
+            "modelId": model_id,
+            "modelName": name,
+            "modelArn": f"arn:aws:bedrock:ap-northeast-1::foundation-model/{model_id}",
+            "providerName": "OpenAI",
+            "inputModalities": ["TEXT"],
+            "outputModalities": ["TEXT"],
+            "inferenceTypesSupported": list(inference_types),
+            "modelLifecycle": {"status": lifecycle},
+        }
+
+    summaries = _foundation_model_summaries()
+    summaries["modelSummaries"] += [
+        openai_model("openai.gpt-oss-20b-1:0", "gpt-oss-20b"),
+        openai_model("openai.gpt-oss-120b-1:0", "gpt-oss-120b"),
+        openai_model("openai.gpt-oss-safeguard-20b", "GPT OSS Safeguard 20B"),
+        openai_model("openai.gpt-oss-provisioned-1:0", "gpt-oss-provisioned", inference_types=("PROVISIONED",)),
+        openai_model("openai.gpt-oss-legacy-1:0", "gpt-oss-legacy", lifecycle="LEGACY"),
+        openai_model("openai.other-model-v1:0", "other"),
+    ]
+    return summaries
+
+
+@pytest.mark.parametrize("credential_type", ["bedrock", "bedrock-cache"])
+def test_list_models_includes_gpt_oss(connexion_client, credential_type):
+    """推論プロファイルに加えて、基礎モデルのON_DEMANDなモデル(gpt-oss等)が、絞り込まずに一覧に含まれる。
+    ON_DEMANDでないもの・ACTIVEでないものは含まれない。bedrockとbedrock-cacheのどちらでも同じ結果になる
+    """
+    organization = _setup_org(connexion_client)
+    organization_id = organization["organization_id"]
+
+    response = _register_credential(
+        connexion_client, organization_id, credential_type,
+        sample_data_bedrock_credential() if credential_type == "bedrock" else sample_data_bedrock_cache_credential())
+    assert response.status_code == 200, f"register {credential_type} credential"
+
+    fake_bedrock_client = mock.Mock()
+    fake_bedrock_client.list_foundation_models.return_value = _foundation_model_summaries_with_gpt_oss()
+    fake_bedrock_client.list_inference_profiles.return_value = _inference_profile_summaries()
+
+    if credential_type == "bedrock":
+        fake_session = mock.Mock()
+        fake_session.client.return_value = fake_bedrock_client
+        patcher = mock.patch("boto3.Session", return_value=fake_session)
+    else:
+        fake_aws_session = mock.Mock()
+        fake_aws_session._session.client.return_value = fake_bedrock_client
+        fake_aws_session.get_current_token.return_value = None
+        patcher = mock.patch(
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
+            return_value=fake_aws_session)
+
+    with test_common.requsts_mocker_default(), patcher:
+        response = connexion_client.get(
+            f'/api/{organization_id}/platform/users/_current/{credential_type}/models',
+            content_type='application/json',
+            headers=request_parameters.request_headers())
+
+    assert response.status_code == 200, "list models"
+    data = response.json["data"]
+    assert [m["id"] for m in data["models"]] == [
+        "profile-claude-current", "profile-nova",
+        "openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0", "openai.gpt-oss-safeguard-20b", "openai.other-model-v1:0"]
+    assert data["count"] == 6
+
+    gpt_oss = data["models"][2]
+    assert gpt_oss["name"] == "gpt-oss-20b"
+    assert gpt_oss["type"] == "FOUNDATION_MODEL"
+    assert gpt_oss["status"] == "ACTIVE"
+    assert gpt_oss["models"] == [
+        {"modelArn": "arn:aws:bedrock:ap-northeast-1::foundation-model/openai.gpt-oss-20b-1:0"}]
+    fake_bedrock_client.list_foundation_models.assert_called_once()
 
 
 def test_list_models_eol_lookup_fails_skips_filter(connexion_client):
@@ -915,7 +996,7 @@ def test_list_models_eol_lookup_fails_skips_filter(connexion_client):
     fake_aws_session.get_current_token.return_value = None
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.model_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_aws_session):
         response = connexion_client.get(
             f'/api/{organization_id}/platform/users/_current/bedrock-cache/models',
@@ -925,11 +1006,11 @@ def test_list_models_eol_lookup_fails_skips_filter(connexion_client):
     assert response.status_code == 200, "list models still succeeds when EOL lookup fails"
     data = response.json["data"]
     # EOLチェックをスキップするため、EOLモデルを参照しているプロファイルも残る
-    # (ACTIVE・Anthropicの条件は依然満たす必要がある。profile-claude-current, profile-claude-eolの2件)
+    # (statusがACTIVEの条件は依然満たす必要がある。profile-claude-current, profile-claude-eol, profile-novaの3件)
     ids = [m["id"] for m in data["models"]]
-    assert set(ids) == {"profile-claude-current", "profile-claude-eol"}, (
+    assert set(ids) == {"profile-claude-current", "profile-claude-eol", "profile-nova"}, (
         "EOL filtering is skipped when list_foundation_models fails, "
-        "but status/Anthropic-only filtering still applies"
+        "but the status filtering still applies"
     )
 
 
@@ -959,7 +1040,7 @@ def test_list_models_read_timeout(connexion_client):
     fake_aws_session._session.client.return_value = fake_bedrock_client
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.model_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_aws_session):
         response = connexion_client.get(
             f'/api/{organization_id}/platform/users/_current/bedrock-cache/models',
@@ -1185,7 +1266,7 @@ def test_current_ai_preference_put_validation_errors(connexion_client):
     """ai_service_id必須・値の妥当性チェックを確認する
 
     注: このエンドポイントのai_service_idはOpenAPIスキーマ上`enum: [bedrock-cache, bedrock]`で
-    制約されており、これはコントローラー内の_get_ai_service_name()が検証対象とするAVAILABLE_AI_SERVICES
+    制約されており、これはコントローラー内の_get_ai_service_name()が検証対象とするAIサービスの定義(providers/registry.py)
     の値と完全に一致する。そのため、キー省略・空文字列・未知の値のいずれも、コントローラー自身の
     400-25014/400-25015に到達する前にconnexion自体のリクエストバリデーションで拒否される
     (resultキーを持たない別形式のエラーになるため、message_idまでは検証できない)。
