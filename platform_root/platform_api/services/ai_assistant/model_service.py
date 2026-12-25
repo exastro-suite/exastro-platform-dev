@@ -16,22 +16,22 @@
 Model Service
 
 AIサービスの使用可能なモデル一覧を取得
+
+モデル一覧の取得そのものは、AIサービスごとのプロバイダー(services/ai_assistant/providers)が行う。
+このサービスは、Credentialの取得・プロバイダーの生成・最終使用日時と更新された認証情報の書き戻しを担う。
 """
 
-import json
-import os
 from typing import List, Dict
-import boto3
-from botocore.config import Config
-from botocore.exceptions import ReadTimeoutError
 
 from common_library.common import common
 from services.users.ai_credential_service import (
     get_ai_credential_service,
     CredentialNotFound,
 )
-from services.ai_assistant.aws_session_manager import (
-    create_bedrock_session_from_credential_data,
+from services.ai_assistant.providers import registry
+from services.ai_assistant.providers.base import (
+    AiProviderError,
+    KIND_TIMEOUT,
 )
 
 import globals
@@ -43,85 +43,6 @@ class ModelService:
 
     AIサービスの使用可能なモデル一覧を取得
     """
-
-    def _get_active_foundation_model_ids(self, bedrock_client) -> set | None:
-        """
-        ACTIVE な基礎モデル ID を取得（EOL フィルタリング用）
-
-        Args:
-            bedrock_client: Bedrock client
-
-        Returns:
-            set | None: ACTIVE なモデル ID の集合（取得失敗時は None）
-        """
-        try:
-            response = bedrock_client.list_foundation_models()
-        except Exception as e:
-            globals.logger.warning(
-                f"list_foundation_models failed; skip EOL filtering: {e}"
-            )
-            return None
-
-        active = set()
-        for m in response.get("modelSummaries", []):
-            lifecycle = (m.get("modelLifecycle") or {}).get("status")
-            if lifecycle and lifecycle != "ACTIVE":
-                continue
-            model_id = m.get("modelId")
-            if model_id:
-                active.add(model_id)
-
-        globals.logger.debug(f"Found {len(active)} ACTIVE foundation models")
-        return active
-
-    def _model_id_from_arn(self, arn: str) -> str | None:
-        """
-        ARN から modelId を抽出
-
-        Args:
-            arn: モデル ARN
-
-        Returns:
-            str | None: モデル ID
-        """
-        if not arn:
-            return None
-        return arn.rsplit("/", 1)[-1]
-
-    def _is_profile_usable(
-        self, profile: dict, active_model_ids: set | None
-    ) -> bool:
-        """
-        推論プロファイルが利用可能か判定
-
-        Args:
-            profile: 推論プロファイル
-            active_model_ids: ACTIVE なモデル ID の集合（None の場合はチェックスキップ）
-
-        Returns:
-            bool: 利用可能なら True
-        """
-        # ステータスチェック
-        if profile.get("status") != "ACTIVE":
-            return False
-
-        # EOL チェック不可の場合は許可
-        if active_model_ids is None:
-            return True
-
-        # 参照先モデルが全て ACTIVE か確認
-        for model in profile.get("models", []):
-            arn = model.get("modelArn")
-            if arn:
-                model_id = self._model_id_from_arn(arn)
-                if model_id not in active_model_ids:
-                    globals.logger.info(
-                        f"Exclude inference profile {profile.get('inferenceProfileId')} "
-                        f"(EOL model: {model_id})"
-                    )
-                    return False
-
-        return True
 
     def get_bedrock_models(
         self,
@@ -148,121 +69,25 @@ class ModelService:
                 credential_type=credential_type,
             )
 
-            # 変数を外側で定義
-            aws_session = None
-
-            # Bedrock clientを作成
-            if credential_type == "bedrock-cache":
-                # AWS Login Cache使用（credential_data.apiKeyにキャッシュファイル全体のJSON文字列が入っている）
-                # Use AWS Login Cache (credential_data.apiKey holds the entire cache-file content as a JSON string)
-                try:
-                    cache_data = json.loads(credential.credential_data.get("apiKey") or "")
-                except (TypeError, ValueError):
-                    cache_data = None
-
-                if not isinstance(cache_data, dict) or "idToken" not in cache_data:
-                    globals.logger.error(
-                        f"credential_data.apiKey does not contain a valid cache JSON with idToken. "
-                        f"Keys found: {list(credential.credential_data.keys())}"
-                    )
-                    raise ValueError(
-                        "AWS Login Cache credential is missing idToken. "
-                        "Please re-register with the full cache file content."
-                    )
-
-                region = cache_data.get("region")
-                aws_session = create_bedrock_session_from_credential_data(
-                    credential_data=cache_data,
-                    region=region,
-                )
-                bedrock_client = aws_session._session.client("bedrock")
-            else:
-                # 手動Credential使用
-                # 環境変数からタイムアウト・リトライ設定を読み取り
-                read_timeout = int(os.getenv("AI_ASSISTANT_READ_TIMEOUT", "300"))
-                connect_timeout = int(os.getenv("AI_ASSISTANT_CONNECT_TIMEOUT", "30"))
-                max_attempts = int(os.getenv("AI_ASSISTANT_MAX_ATTEMPTS", "1"))
-
-                credential_data = credential.credential_data
-                session = boto3.Session(
-                    aws_access_key_id=credential_data.get("accessKeyId"),
-                    aws_secret_access_key=credential_data.get("secretAccessKey"),
-                    aws_session_token=credential_data.get("sessionToken"),
-                    region_name=credential_data.get("region"),
-                )
-                bedrock_client = session.client(
-                    "bedrock",
-                    config=Config(
-                        read_timeout=read_timeout,
-                        connect_timeout=connect_timeout,
-                        retries={"max_attempts": max_attempts, "mode": "standard"},
-                    ),
-                )
-
-            # EOL フィルタリング用に基礎モデル一覧を取得
-            active_model_ids = self._get_active_foundation_model_ids(bedrock_client)
-
-            # list_inference_profiles を呼び出し
-            response = bedrock_client.list_inference_profiles()
-
-            # モデルリストを整形
-            model_list = []
-            if "inferenceProfileSummaries" in response:
-                for item in response["inferenceProfileSummaries"]:
-                    # EOL チェック
-                    if not self._is_profile_usable(item, active_model_ids):
-                        continue
-
-                    # Anthropicのモデルのみフィルタリング
-                    models = item.get("models", [])
-                    is_anthropic = any(
-                        "anthropic" in model.get("modelArn", "").lower()
-                        for model in models
-                    )
-
-                    if not is_anthropic:
-                        continue
-
-                    # モデル情報を整形
-                    model_id = item.get("inferenceProfileId")
-                    model_name = item.get("inferenceProfileName", model_id)
-                    status = item.get("status", "UNKNOWN")
-                    profile_type = item.get("type", "UNKNOWN")
-
-                    model_list.append({
-                        "id": model_id,
-                        "name": model_name,
-                        "description": f"Type: {profile_type} | Status: {status}",
-                        "type": profile_type,
-                        "status": status,
-                        "models": models,
-                    })
+            provider = registry.create_provider(credential_type, credential.credential_data)
+            model_list = [model.to_dict() for model in provider.list_models()]
 
             globals.logger.debug(
                 f"Retrieved {len(model_list)} Bedrock models for "
                 f"service={credential_type}, org={organization_id}, user={user_id}"
             )
 
-            # 最終使用日時とトークン更新（Bedrock呼び出し後）
-            if credential_type == "bedrock-cache" and aws_session:
-                # bedrock-cacheの場合、トークンが自動更新されている可能性がある
-                latest_token = aws_session.get_current_token()
-                if latest_token:
-                    # トークンが更新された場合、Credentialデータも一緒に保存
-                    # credential_dataは{"apiKey": "<キャッシュファイルJSON文字列>"}の形で保存するので、更新後のトークンも同じ形にラップする
-                    credential_service.update_last_used(
-                        organization_id=organization_id,
-                        credential_id=credential.credential_id,
-                        credential_data={"apiKey": json.dumps(latest_token)}
-                    )
-                else:
-                    # トークンは更新されていないが、LAST_USED_ATは更新
-                    credential_service.update_last_used(
-                        organization_id=organization_id,
-                        credential_id=credential.credential_id
-                    )
+            # 最終使用日時の更新（AIサービス呼び出し後）
+            # bedrock-cacheの場合、トークンが自動更新されている可能性があるため、更新後の認証情報も一緒に保存する
+            # (bedrock(固定トークン)の場合は、LAST_USED_ATのみ更新)
+            refreshed_credential_data = provider.refreshed_credential_data()
+            if refreshed_credential_data:
+                credential_service.update_last_used(
+                    organization_id=organization_id,
+                    credential_id=credential.credential_id,
+                    credential_data=refreshed_credential_data,
+                )
             else:
-                # bedrock（固定トークン）の場合、LAST_USED_ATのみ更新
                 credential_service.update_last_used(
                     organization_id=organization_id,
                     credential_id=credential.credential_id
@@ -270,14 +95,16 @@ class ModelService:
 
             return model_list
 
-        except ReadTimeoutError as e:
-            # タイムアウト → InternalError
-            globals.logger.error(f"Bedrock request timeout: {e}")
-            message_id = "500-46001"
-            message = f"モデル一覧取得がタイムアウトしました: {str(e)}"
-            raise common.InternalErrorException(
-                message_id=message_id, message=message
-            ) from e
+        except AiProviderError as e:
+            if e.kind == KIND_TIMEOUT:
+                # タイムアウト → InternalError
+                globals.logger.error(f"Bedrock request timeout: {e.message}")
+                message_id = "500-46001"
+                message = f"モデル一覧取得がタイムアウトしました: {e.message}"
+                raise common.InternalErrorException(
+                    message_id=message_id, message=message
+                ) from e
+            raise
 
         except CredentialNotFound as e:
             globals.logger.error(f"Credential not found: {e}")

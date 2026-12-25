@@ -864,7 +864,7 @@ def test_completions_token_count_accumulates_with_message(connexion_client):
     fake_session = _mocked_bedrock_session(_fake_invoke_model_response(10, 5))
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.conversation_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_session):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/completions',
@@ -901,7 +901,7 @@ def test_completions_token_count_accumulates_without_message(connexion_client):
     )
 
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.conversation_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_session):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/completions',
@@ -1738,7 +1738,7 @@ def test_completions_lessons_injection_respects_prompt_profile(connexion_client)
 
     fake_session = _mocked_bedrock_session(_fake_invoke_model_response(10, 5))
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.conversation_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_session):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/completions',
@@ -1771,7 +1771,7 @@ def test_completions_no_lessons_injected_for_generatetitle_profile(connexion_cli
 
     fake_session = _mocked_bedrock_session(_fake_invoke_model_response(10, 5))
     with test_common.requsts_mocker_default(), mock.patch(
-            "services.ai_assistant.conversation_service.create_bedrock_session_from_credential_data",
+            "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data",
             return_value=fake_session):
         response = connexion_client.post(
             f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/completions',
@@ -1862,7 +1862,7 @@ def test_delete_lesson_driver_disabled(connexion_client):
 
 # ==================== POST .../completions : 追加テスト用ヘルパー ====================
 
-_COMPLETION_TARGET = "services.ai_assistant.conversation_service.create_bedrock_session_from_credential_data"
+_COMPLETION_TARGET = "services.ai_assistant.providers.bedrock_invoke.create_bedrock_session_from_credential_data"
 
 
 def _setup_chat(connexion_client, conversation_update=None):
@@ -3171,3 +3171,350 @@ def test_messages_api_real_not_found_message(connexion_client):
     assert response.status_code == 404
     assert response.json["result"] == "404-44004"
     assert response.json["message"] == f"Conversation not found: {conversation_id}"
+
+
+# ==================== POST .../completions : Converse API(OpenAI系モデル。gpt-ossなど) ====================
+
+_GPT_OSS_MODEL_ID = "openai.gpt-oss-20b-1:0"
+
+
+def _fake_converse_response(input_tokens, output_tokens, text="Hello!", content=None,
+                            stop_reason="end_turn", usage_extra=None):
+    """Bedrock converseの戻り値を模した辞書を作成する(gpt-ossと同じく、先頭に思考過程のブロックを含める)
+
+    Args:
+        content: 応答contentブロック一覧(省略時は、思考過程 + textの2ブロック)
+        usage_extra: usageへ追加するフィールド(cacheReadInputTokens等)
+    """
+    return {
+        "output": {"message": {"role": "assistant", "content": content if content is not None else [
+            {"reasoningContent": {"reasoningText": {"text": "The user greets me."}}},
+            {"text": text},
+        ]}},
+        "stopReason": stop_reason,
+        "usage": {
+            "inputTokens": input_tokens, "outputTokens": output_tokens,
+            "totalTokens": input_tokens + output_tokens, **(usage_extra or {})},
+        "ResponseMetadata": {"HTTPStatusCode": 200},
+    }
+
+
+def _mocked_converse_session(*converse_responses):
+    """create_bedrock_session_from_credential_dataの戻り値を模したモックを作成する(converseの戻り値を順番に返す)"""
+    fake_bedrock_client = mock.Mock()
+    fake_bedrock_client.converse.side_effect = list(converse_responses)
+
+    fake_aws_session = mock.Mock()
+    fake_aws_session.get_bedrock_client.return_value = fake_bedrock_client
+    fake_aws_session.get_current_token.return_value = None
+    return fake_aws_session
+
+
+def _converse_calls(fake_session):
+    """converseへ実際に渡されたパラメータ(dict)を呼び出し順に返す"""
+    client = fake_session.get_bedrock_client.return_value
+    return [c.kwargs for c in client.converse.call_args_list]
+
+
+def test_completions_converse_model_text_response(connexion_client):
+    """OpenAI系のモデルはConverse APIで呼び出し、思考過程を除いた応答をClaudeと同じ形で返却・保存する"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID})
+
+    fake_session = _mocked_converse_session(_fake_converse_response(10, 5))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "こんにちは"})
+
+    assert response.status_code == 200
+    data = response.json["data"]
+    assert data["content"] == [{"type": "text", "text": "Hello!"}], "reasoning is not returned"
+    assert data["stop_reason"] == "end_turn"
+    assert data["ai_status_code"] == 200
+    assert data["saved"] is True
+    assert data["usage"] == {
+        "input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
+        "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+
+    client = fake_session.get_bedrock_client.return_value
+    client.invoke_model.assert_not_called()
+    call = _converse_calls(fake_session)[0]
+    assert call["modelId"] == _GPT_OSS_MODEL_ID
+    assert call["messages"] == [{"role": "user", "content": [{"text": "こんにちは"}]}]
+    assert call["inferenceConfig"] == {"maxTokens": 20480}
+    assert call["system"] and call["system"][0]["text"], "system prompt is sent"
+    assert "toolConfig" not in call
+    assert "cache_control" not in json.dumps(call) and "cachePoint" not in json.dumps(call), \
+        "Prompt Caching is not used for this model"
+
+    stored = _list_message_contents(connexion_client, organization_id, workspace_id, user_id, conversation_id)[-1]
+    assert stored[-1]["role"] == "assistant"
+    assert stored[-1]["content"] == [{"type": "text", "text": "Hello!"}], "reasoning is not persisted"
+    assert stored[-1]["_model"] == _GPT_OSS_MODEL_ID
+    assert _get_conversation_token_count(
+        connexion_client, organization_id, workspace_id, user_id, conversation_id) == 15
+
+
+def test_completions_converse_model_tool_use(connexion_client):
+    """OpenAI系のモデルのツール呼び出しは、tool_useブロックとstop_reason: tool_useで返却・保存される"""
+    tools = [{"name": "get_weather", "description": "天気を返す",
+              "input_schema": {"type": "object", "properties": {"city": {"type": "string"}}}}]
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID, "tools": tools})
+
+    fake_session = _mocked_converse_session(_fake_converse_response(
+        20, 8, stop_reason="tool_use", content=[
+            {"reasoningContent": {"reasoningText": {"text": "call get_weather"}}},
+            {"toolUse": {"toolUseId": "tooluse_E7wggJtPYPsvAEzi30oLiV", "name": "get_weather", "input": {"city": "東京"}}},
+        ]))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "東京の天気は？"})
+
+    assert response.status_code == 200
+    data = response.json["data"]
+    expected_content = [
+        {"type": "tool_use", "id": "tooluse_E7wggJtPYPsvAEzi30oLiV", "name": "get_weather", "input": {"city": "東京"}}]
+    assert data["content"] == expected_content
+    assert data["stop_reason"] == "tool_use"
+
+    call = _converse_calls(fake_session)[0]
+    assert call["toolConfig"] == {
+        "tools": [{"toolSpec": {
+            "name": "get_weather", "description": "天気を返す",
+            "inputSchema": {"json": {"type": "object", "properties": {"city": {"type": "string"}}}}}}],
+        "toolChoice": {"auto": {}},
+    }
+    stored = _list_message_contents(connexion_client, organization_id, workspace_id, user_id, conversation_id)[-1]
+    assert stored[-1]["content"] == expected_content
+
+
+def test_completions_converse_model_history_is_converted_without_cache_control(connexion_client):
+    """2ターン目以降は、履歴(正規形)をConverse形式に変換して送る。履歴境界のcache_controlは取り除かれる"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID})
+
+    fake_session = _mocked_converse_session(
+        _fake_converse_response(10, 5, text="1回目の回答"),
+        _fake_converse_response(30, 6, text="2回目の回答"))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        first = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "1回目の質問"})
+        second = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "2回目の質問"})
+
+    assert first.status_code == 200 and second.status_code == 200
+    calls = _converse_calls(fake_session)
+    assert len(calls) == 2
+    assert calls[1]["messages"] == [
+        {"role": "user", "content": [{"text": "1回目の質問"}]},
+        {"role": "assistant", "content": [{"text": "1回目の回答"}]},
+        {"role": "user", "content": [{"text": "2回目の質問"}]},
+    ]
+    assert "cache_control" not in json.dumps(calls[1]) and "cachePoint" not in json.dumps(calls[1])
+
+
+def test_completions_converse_model_max_tokens_retry(connexion_client):
+    """Converse APIでも、max_tokensがモデル上限を超えるValidationExceptionは、上限値に差し替えて再試行する"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID})
+
+    fake_session = _mocked_converse_session(
+        _client_error("ValidationException",
+                      "The maximum tokens you requested exceeds the model limit of 8192. "
+                      "Try again with a maximum tokens value that is lower than 8192.", 400),
+        _fake_converse_response(10, 5))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "こんにちは"})
+
+    assert response.status_code == 200
+    calls = _converse_calls(fake_session)
+    assert [c["inferenceConfig"]["maxTokens"] for c in calls] == [20480, 8192]
+    assert response.json["data"]["saved"] is True
+
+
+def test_completions_converse_model_error_status_propagated(connexion_client):
+    """Converse APIのエラー(画像非対応のValidationException等)は、HTTPステータスをそのまま500-45001で返す"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID})
+
+    message = "This model doesn't support the image content block that you provided. Update the content block and try again."
+    fake_session = _mocked_converse_session(_client_error("ValidationException", message, 400))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "こんにちは"})
+
+    assert response.status_code == 400, "status code from Bedrock is propagated"
+    assert response.json["result"] == "500-45001"
+    assert response.json["message"] == f"AI service API error (ValidationException): {message}"
+    assert _get_conversation_token_count(
+        connexion_client, organization_id, workspace_id, user_id, conversation_id) == 0
+
+
+def test_completions_converse_model_override_in_message(connexion_client):
+    """会話のデフォルトがClaudeでも、メッセージでOpenAI系モデルを指定すればConverse APIで呼び出される(逆も同様)"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(connexion_client)
+
+    fake_session = _mocked_converse_session(_fake_converse_response(10, 5))
+    client = fake_session.get_bedrock_client.return_value
+    client.invoke_model.side_effect = [_fake_invoke_model_response(7, 3)]
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        to_gpt = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id,
+            {"message": "こんにちは", "model_id": _GPT_OSS_MODEL_ID})
+        to_claude = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id,
+            {"message": "続けて", "model_id": "global.anthropic.claude-sonnet-5"})
+
+    assert to_gpt.status_code == 200 and to_claude.status_code == 200
+    assert client.converse.call_count == 1
+    assert client.invoke_model.call_count == 1
+    assert client.converse.call_args.kwargs["modelId"] == _GPT_OSS_MODEL_ID
+    assert client.invoke_model.call_args.kwargs["modelId"] == "global.anthropic.claude-sonnet-5"
+
+    # Claudeへ送る履歴には、直前のgpt-ossの応答(正規形のtextブロック)がそのまま含まれる
+    sent = json.loads(client.invoke_model.call_args.kwargs["body"])
+    assert [m["role"] for m in sent["messages"]] == ["user", "assistant", "user"]
+    assert sent["messages"][1]["content"][0]["text"] == "Hello!"
+
+
+def test_completions_converse_model_history_attachments_are_omitted(connexion_client):
+    """Claudeで添付を送った履歴がある会話でも、gpt-ossへ問い合わせると、履歴の画像は注記に、テキストの文書は本文に置き換わりエラーにならない"""
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID})
+
+    history = [
+        {"role": "user", "content": [
+            {"type": "text", "text": "この画像は？"},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}},
+            {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "メモの内容"}, "title": "memo.txt"},
+        ]},
+        {"role": "assistant", "content": [{"type": "text", "text": "赤い画像です。"}]},
+    ]
+    with test_common.requsts_mocker_default():
+        response = connexion_client.post(
+            f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/messages',
+            content_type='application/json',
+            headers=request_parameters.request_headers(user_id=user_id),
+            json={"contents": history})
+    assert response.status_code == 200, "save the history that has attachments"
+
+    fake_session = _mocked_converse_session(_fake_converse_response(10, 5, text="続きです"))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "続けて"})
+
+    assert response.status_code == 200, "history attachments do not make the request fail"
+    call = _converse_calls(fake_session)[0]
+    assert call["messages"] == [
+        {"role": "user", "content": [
+            {"text": "この画像は？"},
+            {"text": "[Attachment omitted: this model cannot read images.]"},
+            {"text": '<attached_file name="memo.txt">\nメモの内容\n</attached_file>'},
+        ]},
+        {"role": "assistant", "content": [{"text": "赤い画像です。"}]},
+        {"role": "user", "content": [{"text": "続けて"}]},
+    ]
+    assert '"image"' not in json.dumps(call) and '"document"' not in json.dumps(call), "no attachment is sent"
+
+
+def test_completions_converse_model_history_with_invalid_tool_name(connexion_client):
+    """履歴に、定義にないツール名(例: container.exec)のtool_useがあっても、gpt-ossへの問い合わせは拒否されない。
+    (このような履歴が残ると、名前の制約違反で、以降の問い合わせがすべて400になってしまうため)
+    """
+    tools = [{"name": "get_menu_list", "description": "d", "input_schema": {"type": "object", "properties": {}}}]
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID, "tools": tools})
+
+    history = [
+        {"role": "user", "content": [{"type": "text", "text": "ファイル一覧を見せて"}]},
+        {"role": "assistant", "content": [
+            {"type": "text", "text": "実行します。"},
+            {"type": "tool_use", "id": "tooluse_X1", "name": "container.exec", "input": {"cmd": "ls"}},
+        ]},
+        {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tooluse_X1", "is_error": True, "content": "unknown tool: container.exec"},
+        ]},
+        {"role": "assistant", "content": [{"type": "text", "text": "そのツールはありませんでした。"}]},
+    ]
+    with test_common.requsts_mocker_default():
+        response = connexion_client.post(
+            f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/messages',
+            content_type='application/json',
+            headers=request_parameters.request_headers(user_id=user_id),
+            json={"contents": history})
+    assert response.status_code == 200, "save the history that has an undefined tool name"
+
+    fake_session = _mocked_converse_session(_fake_converse_response(10, 5, text="続きです"))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "続けて"})
+
+    assert response.status_code == 200
+    call = _converse_calls(fake_session)[0]
+    sent_tool_use = call["messages"][1]["content"][1]["toolUse"]
+    assert sent_tool_use == {"toolUseId": "tooluse_X1", "name": "container_exec", "input": {"cmd": "ls"}}
+    assert call["messages"][2]["content"][0]["toolResult"]["toolUseId"] == "tooluse_X1"
+    assert call["toolConfig"]["tools"][0]["toolSpec"]["name"] == "get_menu_list", "defined tool names are unchanged"
+
+    # 保存済みの履歴(正規形)は書き換えない
+    stored = _list_message_contents(connexion_client, organization_id, workspace_id, user_id, conversation_id)[-1]
+    assert stored[1]["content"][1]["name"] == "container.exec"
+
+
+def test_completions_converse_model_tool_name_with_special_token_is_repaired(connexion_client):
+    """gpt-ossが、特殊トークン付きのツール名(list-accessible-menus<|channel|>json)を返しても、定義済みの名前に直して返却・保存する。
+    (直さないと、UIがツールを実行できず、その名前が履歴に残って以降の問い合わせが拒否される)
+    """
+    tools = [{"name": "list-accessible-menus", "description": "d", "input_schema": {"type": "object", "properties": {}}}]
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID, "tools": tools})
+
+    fake_session = _mocked_converse_session(_fake_converse_response(
+        20, 8, stop_reason="tool_use", content=[
+            {"reasoningContent": {"reasoningText": {"text": "call"}}},
+            {"toolUse": {"toolUseId": "tooluse_zVu23dlYo1Ek0g0hIq0rhc", "name": "list-accessible-menus<|channel|>json", "input": {}}},
+        ]))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {"message": "メニューを教えて"})
+
+    assert response.status_code == 200
+    expected = [{"type": "tool_use", "id": "tooluse_zVu23dlYo1Ek0g0hIq0rhc", "name": "list-accessible-menus", "input": {}}]
+    assert response.json["data"]["content"] == expected
+    stored = _list_message_contents(connexion_client, organization_id, workspace_id, user_id, conversation_id)[-1]
+    assert stored[-1]["content"] == expected, "the repaired name is what gets persisted"
+
+
+def test_completions_converse_model_history_with_special_token_tool_name(connexion_client):
+    """すでに、特殊トークン付きのツール名が履歴に残っている会話(実際に起きた事例)でも、問い合わせが拒否されない"""
+    tools = [{"name": "list-accessible-menus", "description": "d", "input_schema": {"type": "object", "properties": {}}}]
+    organization_id, workspace_id, user_id, conversation_id = _setup_chat(
+        connexion_client, {"model_id": _GPT_OSS_MODEL_ID, "tools": tools})
+
+    history = [
+        {"role": "user", "content": [{"type": "text", "text": "メニューを教えて"}]},
+        {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "tooluse_zVu23dlYo1Ek0g0hIq0rhc", "name": "list-accessible-menus<|channel|>json", "input": {}}]},
+        {"role": "user", "content": [{
+            "type": "tool_result", "tool_use_id": "tooluse_zVu23dlYo1Ek0g0hIq0rhc",
+            "content": "{\"error\":{\"code\":-32603,\"message\":\"Tool 'list-accessible-menus<|channel|>json' not found\"},\"id\":9,\"jsonrpc\":\"2.0\"}"}]},
+    ]
+    with test_common.requsts_mocker_default():
+        response = connexion_client.post(
+            f'/api/{organization_id}/platform/workspaces/{workspace_id}/conversations/{conversation_id}/messages',
+            content_type='application/json',
+            headers=request_parameters.request_headers(user_id=user_id),
+            json={"contents": history})
+    assert response.status_code == 200
+
+    fake_session = _mocked_converse_session(_fake_converse_response(10, 5, text="もう一度試します"))
+    with test_common.requsts_mocker_default(), mock.patch(_COMPLETION_TARGET, return_value=fake_session):
+        response = _post_completion(
+            connexion_client, organization_id, workspace_id, user_id, conversation_id, {})
+
+    assert response.status_code == 200, "a history that already has the polluted name no longer blocks the conversation"
+    call = _converse_calls(fake_session)[0]
+    assert call["messages"][1]["content"][0]["toolUse"]["name"] == "list-accessible-menus"
+    assert "<|" not in json.dumps(call["messages"][1]), "the special token is not sent as part of the tool name"

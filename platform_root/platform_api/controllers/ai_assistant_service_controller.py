@@ -31,6 +31,7 @@ from services.ai_assistant.conversation_service import (
     ConversationNotFound,
 )
 from services.ai_assistant.message_service import get_message_service
+from services.ai_assistant.providers import registry
 from services.users.ai_credential_service import CredentialNotFound
 from services.users.lesson_service import (
     get_lesson_service,
@@ -48,94 +49,38 @@ require_ai_assistant_driver = organization_options.require_ita_driver(
     "AIアシスタント機能が有効になっていません",
 )
 
-# 現時点でシステムとして利用可能なAIサービス一覧（固定値。他プロバイダー対応時にここへ追加する）
-# List of AI services currently supported by the system (fixed; add to this when other providers are supported)
-AVAILABLE_AI_SERVICES = [
-    {
-        "ai_service_id": "bedrock-cache",
-        "ai_service_name": "Amazon Bedrock (Login Cache)",
-        "description": "AWS Login Cacheを使用し、トークンを自動更新する認証方式",
-        # credential_data入力フォームの定義。ここで定義したキー名でそのままcredential_dataに保存される
-        # (例: apiKeyの値はcredential_data.apiKeyに入る)
-        # Definition of the credential_data input form. Saved into credential_data verbatim under these key names
-        # (e.g. the value of apiKey ends up in credential_data.apiKey)
-        "settings": {
-            "apiKey": {
-                "title": "認証情報（Login Cache）",
-                "type": "password",
-                "required": True,
-            },
-        },
-    },
-    {
-        "ai_service_id": "bedrock",
-        "ai_service_name": "Amazon Bedrock",
-        "description": "手動登録したアクセスキー等の固定Credentialを使用する認証方式",
-        "settings": {
-            "accessKeyId": {
-                "title": "AWS Access Key ID",
-                "type": "text",
-                "required": True,
-            },
-            "secretAccessKey": {
-                "title": "AWS Secret Access Key",
-                "type": "password",
-                "required": True,
-            },
-            "sessionToken": {
-                "title": "AWS Session Token (optional for SSO)",
-                "type": "password",
-                "required": False,
-            },
-            "region": {
-                "title": "AWS Region",
-                "type": "text",
-                "required": True,
-            },
-        },
-    },
-]
-
-# AVAILABLE_AI_SERVICESのdescription/settings[].titleをmulti_lang.get_textで多言語化するための対応表。
-# (service_id, "description") または (service_id, "settings", setting_key, "title") -> message_id
-# multi_lang.get_textはリクエストコンテキスト(Languageヘッダー)が必要なため、モジュール読み込み時ではなく
-# リクエスト処理時に_localized_ai_services()で差し替える
-# Mapping used to localize AVAILABLE_AI_SERVICES' description/settings[].title via multi_lang.get_text.
-# multi_lang.get_text requires an active request context (Language header), so the substitution happens
-# at request time in _localized_ai_services(), not at module load time
-_AI_SERVICE_TEXT_MESSAGE_IDS = {
-    ("bedrock-cache", "description"): "000-44001",
-    ("bedrock-cache", "settings", "apiKey", "title"): "000-44002",
-    ("bedrock", "description"): "000-44003",
-    ("bedrock", "settings", "accessKeyId", "title"): "000-44004",
-    ("bedrock", "settings", "secretAccessKey", "title"): "000-44005",
-    ("bedrock", "settings", "sessionToken", "title"): "000-44006",
-    ("bedrock", "settings", "region", "title"): "000-44007",
-}
-
 
 def _localized_ai_services():
-    """AVAILABLE_AI_SERVICESのdescription/settings[].titleをmulti_lang.get_textで多言語化したコピーを返す
-    Return a copy of AVAILABLE_AI_SERVICES with description/settings[].title localized via multi_lang.get_text
+    """システムとして利用可能なAIサービスの定義(registry)から、description/settings[].titleをmulti_lang.get_textで多言語化した一覧を返す
+    Return the list of AI services available to the system (from the registry), with description/settings[].title localized via multi_lang.get_text
+
+    multi_lang.get_textはリクエストコンテキスト(Languageヘッダー)が必要なため、モジュール読み込み時ではなく
+    リクエスト処理時に呼び出す。
+    multi_lang.get_text requires an active request context (Language header), so this is called at request time,
+    not at module load time.
 
     Returns:
         list[dict]
     """
-    services = copy.deepcopy(AVAILABLE_AI_SERVICES)
+    services = []
 
-    for service in services:
-        service_id = service.get("ai_service_id")
+    for spec in registry.list_specs():
+        service = {
+            "ai_service_id": spec.service_id,
+            "ai_service_name": spec.name,
+            "description": spec.description,
+            "settings": copy.deepcopy(spec.settings),
+        }
 
-        description_message_id = _AI_SERVICE_TEXT_MESSAGE_IDS.get((service_id, "description"))
-        if description_message_id:
-            service["description"] = multi_lang.get_text(description_message_id, service["description"])
+        if spec.description_message_id:
+            service["description"] = multi_lang.get_text(spec.description_message_id, service["description"])
 
-        for setting_key, setting in service.get("settings", {}).items():
-            title_message_id = _AI_SERVICE_TEXT_MESSAGE_IDS.get(
-                (service_id, "settings", setting_key, "title")
-            )
+        for setting_key, setting in service["settings"].items():
+            title_message_id = spec.setting_title_message_ids.get(setting_key)
             if title_message_id:
                 setting["title"] = multi_lang.get_text(title_message_id, setting["title"])
+
+        services.append(service)
 
     return services
 

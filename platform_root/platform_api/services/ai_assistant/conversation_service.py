@@ -23,20 +23,13 @@ JSON配列（1会話分のターン一覧）としてスナップショット保
 扱う履歴配列と同じ形式（role, content[], _timestamp, _thinkingMs, _model）に揃えている。
 """
 
+import dataclasses
 import json
 import os
-import re
-import time
 from datetime import datetime, timezone
 from typing import Optional, List, Dict
 from contextlib import closing
 import ulid
-from botocore.exceptions import (
-    ClientError,
-    BotoCoreError,
-    ConnectTimeoutError,
-    ReadTimeoutError,
-)
 
 from common_library.common.db import DBconnector
 from common_library.common import common, multi_lang
@@ -45,10 +38,15 @@ from services.users.ai_credential_service import (
     get_ai_credential_service,
     CredentialNotFound,
 )
-from services.ai_assistant.aws_session_manager import (
-    create_bedrock_session_from_credential_data,
-)
 from services.ai_assistant.message_service import get_message_service
+from services.ai_assistant.providers import registry
+from services.ai_assistant.providers.base import (
+    AiProviderError,
+    CompletionRequest,
+    KIND_CONNECTION,
+    KIND_MAX_TOKENS_EXCEEDED,
+    KIND_TIMEOUT,
+)
 
 import globals
 
@@ -72,22 +70,6 @@ AI_ASSISTANT_LESSONS_MAX_CHARS = int(os.getenv("AI_ASSISTANT_LESSONS_MAX_CHARS",
 class ConversationNotFound(Exception):
     """会話が見つからない"""
     pass
-
-
-def _extract_max_tokens_limit(message: str) -> Optional[int]:
-    """
-    BedrockのValidationExceptionのメッセージから、モデルのmaxTokens上限を抽出する
-
-    Extract the model's maxTokens limit from a Bedrock ValidationException message
-
-    Args:
-        message: エラーメッセージ
-
-    Returns:
-        Optional[int]: 上限値(見つからない場合はNone)
-    """
-    m = re.search(r"model limit of (\d+)", message or "")
-    return int(m.group(1)) if m else None
 
 
 def _now_iso() -> str:
@@ -501,73 +483,19 @@ class ConversationService:
 
         # Bedrockを呼び出し
         try:
-            # effective_ai_service_idで認証方式を判定
-            credential_service = None
-            credential = None
-            aws_session = None
+            # effective_ai_service_idからAIサービス(プロバイダー)を決定する。
+            # 未対応のai_service_idは、認証情報を取得する前に弾く
+            # Determine the AI service (provider) from effective_ai_service_id.
+            # An unsupported ai_service_id is rejected before fetching the credential
+            registry.ensure_supported(effective_ai_service_id)
 
-            if effective_ai_service_id == "bedrock-cache":
-                # AWS Login Cache方式（DBから取得、自動トークン更新）
-                # AWS login cache method (retrieved from the DB, with automatic token refresh)
-                globals.logger.debug("Using AWS login cache credential for Bedrock authentication")
-
-                credential_service = get_ai_credential_service()
-                credential = credential_service.get_active_credential(
-                    organization_id=organization_id,
-                    user_id=user_id,
-                    credential_type=effective_ai_service_id,
-                )
-
-                # credential_data.apiKeyにキャッシュファイル全体のJSON文字列が入っているので展開する
-                # credential_data.apiKey holds the entire cache-file content as a JSON string, so unwrap it
-                cache_data = json.loads(credential.credential_data["apiKey"])
-                region = cache_data.get("region")
-                aws_session = create_bedrock_session_from_credential_data(
-                    credential_data=cache_data,
-                    region=region,
-                )
-                bedrock_client = aws_session.get_bedrock_client()
-
-            elif effective_ai_service_id == "bedrock":
-                # 手動Credential方式（固定トークン）
-                # Manual credential method (fixed/static token)
-                globals.logger.debug("Using manual credential for Bedrock authentication")
-
-                credential_service = get_ai_credential_service()
-                credential = credential_service.get_active_credential(
-                    organization_id=organization_id,
-                    user_id=user_id,
-                    credential_type=effective_ai_service_id,
-                )
-
-                import boto3
-                from botocore.config import Config
-
-                read_timeout = int(os.getenv("AI_ASSISTANT_READ_TIMEOUT", "300"))
-                connect_timeout = int(os.getenv("AI_ASSISTANT_CONNECT_TIMEOUT", "30"))
-                max_attempts = int(os.getenv("AI_ASSISTANT_MAX_ATTEMPTS", "1"))
-
-                credential_data = credential.credential_data
-                session = boto3.Session(
-                    aws_access_key_id=credential_data.get("accessKeyId"),
-                    aws_secret_access_key=credential_data.get("secretAccessKey"),
-                    aws_session_token=credential_data.get("sessionToken"),
-                    region_name=credential_data.get("region"),
-                )
-
-                bedrock_client = session.client(
-                    "bedrock-runtime",
-                    config=Config(
-                        read_timeout=read_timeout,
-                        connect_timeout=connect_timeout,
-                        retries={"max_attempts": max_attempts, "mode": "standard"},
-                    ),
-                )
-
-            else:
-                # bedrock-cache/bedrock以外のai_service_idは現時点で未対応（将来、他AIプロバイダー対応時に分岐を追加）
-                # Any ai_service_id other than bedrock-cache/bedrock is currently unsupported (add a branch here when other AI providers are supported)
-                raise ValueError(f"Unsupported ai_service_id for Bedrock: {effective_ai_service_id}")
+            credential_service = get_ai_credential_service()
+            credential = credential_service.get_active_credential(
+                organization_id=organization_id,
+                user_id=user_id,
+                credential_type=effective_ai_service_id,
+            )
+            provider = registry.create_provider(effective_ai_service_id, credential.credential_data)
 
             # システムプロンプトを読み込み
             from services.ai_assistant.system_prompt_loader import (
@@ -642,13 +570,11 @@ class ConversationService:
                     }
                     bedrock_messages[-2] = {**bedrock_messages[-2], "content": cache_boundary_content}
 
-            # Anthropic Messages API(Bedrock InvokeModel経由)のリクエストボディ。amazon_bedrock.jsのthis.modelと同じ形式に揃えている
-            # Anthropic Messages API request body (via Bedrock InvokeModel), matching the same shape as amazon_bedrock.js's this.model
-            request_body = {
-                "anthropic_version": "bedrock-2023-05-31",
-                "max_tokens": AI_ASSISTANT_MAX_TOKENS_DEFAULT,
-                "messages": bedrock_messages,
-            }
+            # 正規形(Anthropic Messages形式)のsystem/tools。cache_controlを付与した状態でproviderへ渡す。
+            # (cache_controlに対応しないサービス/モデル向けの除去・変換は、providerの責務)
+            # system/tools in the canonical form (Anthropic Messages format), passed to the provider with cache_control attached.
+            # (Removing/converting cache_control for services/models that do not support it is the provider's responsibility)
+            system_blocks = None
             if system_prompt:
                 # Prompt Caching: systemプロンプト(学習事項の注入分含む)は会話中ほぼ不変のため、
                 # 文字列ではなくcontentブロック配列形式にしてcache_controlを付与する
@@ -657,14 +583,14 @@ class ConversationService:
                 # conversation, so use the content-block array form (instead of a plain string) with
                 # cache_control attached (both forms are accepted by the Anthropic Messages API, but
                 # cache_control requires the array form)
-                request_body["system"] = [
+                system_blocks = [
                     {"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}
                 ]
-            # 会話作成時にtoolsが指定されている場合のみ付与する（amazon_bedrock.jsのthis.model.tools/tool_choiceと同様）
-            # Only attach tools when specified at conversation creation (matching this.model.tools/tool_choice in amazon_bedrock.js)
+            # 会話作成時にtoolsが指定されている場合のみ付与する
+            # Only attach tools when specified at conversation creation
+            request_tools = None
             if tools:
-                request_body["tools"] = tools
-                request_body["tool_choice"] = {"type": "auto"}
+                request_tools = tools
                 # Prompt Caching: キャッシュのプレフィックス順序はtools→system→messagesで固定されているため、
                 # system側にcache_controlを付与していればtoolsも同じキャッシュ範囲に含まれ、ここで別途
                 # 付与する必要はない(むしろキャッシュ書き込みポイントが分かれ、無駄なcache creationが増える)。
@@ -676,55 +602,45 @@ class ConversationService:
                 if not system_prompt:
                     cached_tools = [dict(tool) for tool in tools]
                     cached_tools[-1] = {**cached_tools[-1], "cache_control": {"type": "ephemeral"}}
-                    request_body["tools"] = cached_tools
+                    request_tools = cached_tools
 
-            # max_tokensがモデルの実際の上限を超えるとBedrockはValidationExceptionを返す。
-            # エラーメッセージから実際の上限値("model limit of {N}")を抽出できた場合は、
-            # その値に差し替えて最大AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT回まで自動的に再試行する。
+            request = CompletionRequest(
+                model_id=effective_model_id,
+                messages=bedrock_messages,
+                max_tokens=AI_ASSISTANT_MAX_TOKENS_DEFAULT,
+                system=system_blocks,
+                tools=request_tools,
+            )
+
+            # max_tokensがモデルの実際の上限を超えるとAIサービスはエラーを返す(providerがmax_tokens_exceededとして通知する)。
+            # providerが実際の上限値を取り出せた場合は、その値に差し替えて最大AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT回まで自動的に再試行する。
             # リトライを使い切ってもmax_tokensエラーが解消しない場合は、max_tokensの値を含めてエラーを返す。
-            # If max_tokens exceeds the model's actual limit, Bedrock returns a ValidationException.
-            # When the actual limit ("model limit of {N}") can be extracted from the error message,
-            # substitute it and retry automatically, up to AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT times.
+            # If max_tokens exceeds the model's actual limit, the AI service returns an error (the provider reports it as max_tokens_exceeded).
+            # When the provider could extract the actual limit, substitute it and retry automatically, up to AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT times.
             # If the max_tokens error persists after exhausting all retries, return an error that includes the max_tokens value.
-            current_max_tokens = request_body["max_tokens"]
             max_tokens_retry_count = 0
             while True:
-                request_body["max_tokens"] = current_max_tokens
                 try:
-                    request_start = time.monotonic()
-                    raw_response = bedrock_client.invoke_model(
-                        modelId=effective_model_id,
-                        body=json.dumps(request_body),
-                        contentType="application/json",
-                        accept="application/json",
-                    )
-                    thinking_ms = round((time.monotonic() - request_start) * 1000)
+                    result = provider.complete(request)
                     break
-                except ClientError as e:
-                    error_info = e.response.get("Error", {})
-                    error_code = error_info.get("Code", "")
-                    error_message = error_info.get("Message", str(e))
-                    limit = (
-                        _extract_max_tokens_limit(error_message)
-                        if error_code == "ValidationException"
-                        else None
-                    )
-                    if limit is None:
-                        # max_tokens以外のエラーは外側のexcept ClientErrorへそのまま伝播する
-                        # Errors unrelated to max_tokens propagate to the outer except ClientError as-is
+                except AiProviderError as e:
+                    if e.kind != KIND_MAX_TOKENS_EXCEEDED:
+                        # max_tokens以外のエラーは外側のexcept AiProviderErrorへそのまま伝播する
+                        # Errors unrelated to max_tokens propagate to the outer except AiProviderError as-is
                         raise
 
+                    limit = e.max_tokens_limit
                     if max_tokens_retry_count >= AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT:
                         globals.logger.error(
                             f"max_tokens validation error persisted after {max_tokens_retry_count} retries "
-                            f"(last attempted max_tokens={current_max_tokens}, model limit={limit})"
+                            f"(last attempted max_tokens={request.max_tokens}, model limit={limit})"
                         )
-                        status_code = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 400)
+                        status_code = e.http_status if e.http_status is not None else 400
                         message_id = "500-45002"
                         raise common.OtherException(
                             status_code=status_code,
                             data={
-                                "max_tokens": current_max_tokens,
+                                "max_tokens": request.max_tokens,
                                 "model_max_tokens_limit": limit,
                                 "retry_count": max_tokens_retry_count,
                             },
@@ -734,7 +650,7 @@ class ConversationService:
                             message=multi_lang.get_text(
                                 message_id,
                                 "max_tokensがモデルの上限を超えています(要求値: {0}, モデル上限: {1}, リトライ回数: {2})",
-                                current_max_tokens,
+                                request.max_tokens,
                                 limit,
                                 max_tokens_retry_count,
                             ),
@@ -742,36 +658,32 @@ class ConversationService:
 
                     max_tokens_retry_count += 1
                     globals.logger.warning(
-                        f"max_tokens({current_max_tokens}) exceeds model limit; "
+                        f"max_tokens({request.max_tokens}) exceeds model limit; "
                         f"retrying with max_tokens={limit} "
                         f"({max_tokens_retry_count}/{AI_ASSISTANT_MAX_TOKENS_RETRY_COUNT})"
                     )
-                    current_max_tokens = limit
+                    request = dataclasses.replace(request, max_tokens=limit)
 
             # AIサービスが返したHTTPステータスコードをそのまま呼び出し元に返す
             # （ai_assistant_client.js / amazon_bedrock.jsのfetchWithRetryと同様、
-            # 呼び出し側でステータスコードに基づくリトライ判断ができるようにするため。
-            # 将来的にBedrock以外のAIサービスに対応した場合も同じキーで返せるよう汎用名にしている）
-            ai_status_code = raw_response.get("ResponseMetadata", {}).get("HTTPStatusCode")
-
-            response = json.loads(raw_response["body"].read())
+            # 呼び出し側でステータスコードに基づくリトライ判断ができるようにするため）
+            ai_status_code = result.http_status
+            thinking_ms = result.latency_ms
 
             # 応答のcontentブロック一覧（text/tool_use/thinking等）。toolsを渡した場合、モデルはtool_useブロックで応答することがあるため、
             # 保存・返却するcontentはtext以外のブロックも含めて丸ごと保持する（textのみ抜き出すと呼び出し側でtool呼び出しが消えてしまう）
             # The response's content blocks (text/tool_use/thinking, etc.). When tools are passed, the model may respond with a tool_use block,
             # so keep all blocks (not just text) when saving/returning content — extracting only text would silently drop tool calls.
-            response_content_blocks = response.get("content", [])
+            response_content_blocks = result.content
             # stop_reasonが"tool_use"の場合、呼び出し元はtool_useブロックを見て後続のtool実行を行う想定
             # When stop_reason is "tool_use", the caller is expected to inspect the tool_use block(s) and run the corresponding tool
-            stop_reason = response.get("stop_reason")
-            input_tokens = response["usage"]["input_tokens"]
-            output_tokens = response["usage"]["output_tokens"]
-            # Prompt Cachingが有効な場合にBedrockが追加で返すusageフィールド。キャッシュ書き込み/ヒットが
-            # 発生していない場合は含まれないため、呼び出し元での確認用にget(...,0)でデフォルト0にしておく
-            # Additional usage fields Bedrock returns when Prompt Caching is active. Absent when no cache
-            # write/read occurred, so default to 0 for the caller's visibility into whether caching took effect
-            cache_creation_input_tokens = response["usage"].get("cache_creation_input_tokens", 0)
-            cache_read_input_tokens = response["usage"].get("cache_read_input_tokens", 0)
+            stop_reason = result.stop_reason
+            input_tokens = result.usage.input_tokens
+            output_tokens = result.usage.output_tokens
+            # Prompt Cachingが有効な場合にAIサービスが追加で返すusage。キャッシュ書き込み/ヒットが発生していない場合は0
+            # Usage that the AI service additionally returns when Prompt Caching is active. 0 when no cache write/read occurred
+            cache_creation_input_tokens = result.usage.cache_creation_input_tokens
+            cache_read_input_tokens = result.usage.cache_read_input_tokens
 
             # トークン数は「新規発言を保存したか」とは無関係に、Bedrock呼び出しが成功して
             # usageを取得できた時点で常に加算する。message省略時の問い合わせ(既存履歴のみでの
@@ -842,32 +754,22 @@ class ConversationService:
                     f"cache_read={cache_read_input_tokens}, cache_creation={cache_creation_input_tokens}"
                 )
 
-            # 最終使用日時とトークン更新（Bedrock呼び出し後）
-            if credential_service and credential:
-                # bedrock-cache方式のみ呼び出し中に自動更新されたトークンをDBへ書き戻す（bedrock方式は固定トークンのため対象外）
-                # Only the bedrock-cache method writes the auto-refreshed token back to the DB (not applicable to the fixed-token bedrock method)
-                if effective_ai_service_id == "bedrock-cache" and aws_session:
-                    latest_token = aws_session.get_current_token()
-                    if latest_token:
-                        # credential_dataは{"apiKey": "<キャッシュファイルJSON文字列>"}の形で保存するので、更新後のトークンも同じ形にラップする
-                        # credential_data is stored as {"apiKey": "<cache-file JSON string>"}, so wrap the refreshed token the same way
-                        credential_service.update_last_used(
-                            organization_id=organization_id,
-                            credential_id=credential.credential_id,
-                            credential_data={"apiKey": json.dumps(latest_token)}
-                        )
-                    else:
-                        # トークンが更新されていない（取得できない）場合は最終使用日時のみ更新
-                        # If no refreshed token is available, update only the last-used timestamp
-                        credential_service.update_last_used(
-                            organization_id=organization_id,
-                            credential_id=credential.credential_id
-                        )
-                else:
-                    credential_service.update_last_used(
-                        organization_id=organization_id,
-                        credential_id=credential.credential_id
-                    )
+            # 最終使用日時の更新（AIサービス呼び出し後）
+            # 呼び出し中に認証情報が自動更新されていた場合(bedrock-cacheのトークン)は、更新後の認証情報もDBへ書き戻す
+            # Update the last-used timestamp (after calling the AI service).
+            # If the credential was auto-refreshed during the call (the bedrock-cache token), write the refreshed credential back to the DB as well
+            refreshed_credential_data = provider.refreshed_credential_data()
+            if refreshed_credential_data:
+                credential_service.update_last_used(
+                    organization_id=organization_id,
+                    credential_id=credential.credential_id,
+                    credential_data=refreshed_credential_data,
+                )
+            else:
+                credential_service.update_last_used(
+                    organization_id=organization_id,
+                    credential_id=credential.credential_id
+                )
 
             return {
                 "conversation_id": conversation_id,
@@ -887,16 +789,37 @@ class ConversationService:
                 },
             }
 
-        except ClientError as e:
-            # BedrockがHTTPエラーとして返したステータスコードを400/500等にまとめず、そのまま呼び出し元に伝播する（JS版のリトライ判断に合わせる）
-            # Propagate the HTTP status code Bedrock returned as-is to the caller instead of collapsing it into 400/500 (matches the JS client's retry logic)
-            response_metadata = e.response.get("ResponseMetadata", {})
-            status_code = response_metadata.get("HTTPStatusCode", 500)
-            error_info = e.response.get("Error", {})
-            error_code = error_info.get("Code", "Unknown")
-            error_message = error_info.get("Message", str(e))
+        except AiProviderError as e:
+            if e.kind == KIND_TIMEOUT:
+                # HTTPステータスが存在しないネットワークタイムアウトのため、上流(AIサービス)のタイムアウトを表す504として返す
+                # (408はクライアント側の送信遅延を表し、ブラウザがリクエストを自動で再送してしまうため使わない)
+                # No HTTP status exists for a network-level timeout, so return 504 (upstream AI service timeout)
+                # (408 means the client was too slow to send, and browsers automatically resend the request, so it is not used)
+                globals.logger.error(f"AI service request timeout: {e.message}")
+                message_id = "504-45001"
+                raise common.OtherException(
+                    status_code=504,
+                    message_id=message_id,
+                    message=multi_lang.get_text(message_id, "AIサービスへのリクエストがタイムアウトしました: {0}", e.message),
+                ) from e
+
+            if e.kind == KIND_CONNECTION:
+                # AIサービス自体からのHTTPステータスコードが得られないその他の接続エラー（DNS失敗等）は503として返す
+                # Other connection-level errors with no HTTP status code from the AI service itself (e.g. DNS failure) are returned as 503
+                globals.logger.error(f"AI service request failed (connection error): {e.message}")
+                message_id = "503-45001"
+                raise common.OtherException(
+                    status_code=503,
+                    message_id=message_id,
+                    message=multi_lang.get_text(message_id, "AIサービスへの接続に失敗しました: {0}", e.message),
+                ) from e
+
+            # AIサービスがHTTPエラーとして返したステータスコードを400/500等にまとめず、そのまま呼び出し元に伝播する（JS版のリトライ判断に合わせる）
+            # Propagate the HTTP status code the AI service returned as-is to the caller instead of collapsing it into 400/500 (matches the JS client's retry logic)
+            status_code = e.http_status if e.http_status is not None else 500
+            error_code = e.code or "Unknown"
             globals.logger.error(
-                f"Bedrock ClientError: status={status_code}, code={error_code}, message={error_message}"
+                f"AI service error: status={status_code}, code={error_code}, message={e.message}"
             )
             message_id = "500-45001"
             raise common.OtherException(
@@ -904,31 +827,7 @@ class ConversationService:
                 # message_idは追跡用に固定値とする(実際に呼び出し元へ返すHTTPステータスはstatus_codeでAIサービスの実値をそのまま伝播する)
                 # Keep message_id fixed for traceability (the actual HTTP status returned to the caller still propagates the AI service's real status via status_code)
                 message_id=message_id,
-                message=multi_lang.get_text(message_id, "AIサービスAPIエラー ({0}): {1}", error_code, error_message),
-            ) from e
-
-        except (ReadTimeoutError, ConnectTimeoutError) as e:
-            # HTTPステータスが存在しないネットワークタイムアウトのため、上流(AIサービス)のタイムアウトを表す504として返す
-            # (408はクライアント側の送信遅延を表し、ブラウザがリクエストを自動で再送してしまうため使わない)
-            # No HTTP status exists for a network-level timeout, so return 504 (upstream AI service timeout)
-            # (408 means the client was too slow to send, and browsers automatically resend the request, so it is not used)
-            globals.logger.error(f"Bedrock request timeout: {e}")
-            message_id = "504-45001"
-            raise common.OtherException(
-                status_code=504,
-                message_id=message_id,
-                message=multi_lang.get_text(message_id, "AIサービスへのリクエストがタイムアウトしました: {0}", str(e)),
-            ) from e
-
-        except BotoCoreError as e:
-            # Bedrock自体からのHTTPステータスコードが得られないその他の接続エラー（DNS失敗等）は503として返す
-            # Other connection-level errors with no HTTP status code from Bedrock itself (e.g. DNS failure) are returned as 503
-            globals.logger.error(f"Bedrock request failed (connection error): {e}")
-            message_id = "503-45001"
-            raise common.OtherException(
-                status_code=503,
-                message_id=message_id,
-                message=multi_lang.get_text(message_id, "AIサービスへの接続に失敗しました: {0}", str(e)),
+                message=multi_lang.get_text(message_id, "AIサービスAPIエラー ({0}): {1}", error_code, e.message),
             ) from e
 
         except CredentialNotFound as e:
@@ -944,7 +843,7 @@ class ConversationService:
             ) from e
 
         except Exception as e:
-            globals.logger.error(f"Failed to call Bedrock: {e}", exc_info=True)
+            globals.logger.error(f"Failed to create completion: {e}", exc_info=True)
             raise
 
 
